@@ -90,7 +90,7 @@ function buildSection(fill: (i: number) => Block): Hit[][] {
   return out;
 }
 
-const SECTIONS: Hit[][][] = [
+const RAW_SECTIONS: Hit[][][] = [
   // 1 · 序：只有低音与内声
   buildSection((i) => [
     [[BASS[i], 0.9]],
@@ -168,6 +168,10 @@ const SECTIONS: Hit[][][] = [
   ]),
 ];
 
+/** 播放顺序：「再现」（原第 7 段）排到第 1 段，点播放那一秒就是高潮 */
+const SECTION_ORDER = [6, 4, 5, 3, 1, 2, 0, 7];
+const SECTIONS: Hit[][][] = SECTION_ORDER.map((k) => RAW_SECTIONS[k]);
+
 /* ── 《落泪》：F#m 调（与 D 大调同调号），Bm–F#m–D–Bm，136 BPM ── */
 const SONG_CHORDS = ['Bm', 'F#m', 'D', 'Bm'] as const;
 const SONG_BASS = [5, 2, 7, 5];
@@ -233,7 +237,6 @@ export const SC_TUNES: ScTune[] = [
     steps: 48,
     sections: SECTIONS,
     chords: CANON_CHORD_MARKS,
-    start: 6, // 直接进「再现」——声部最满、旋律在最高声部
   },
   {
     id: 'song',
@@ -242,7 +245,6 @@ export const SC_TUNES: ScTune[] = [
     steps: 48,
     sections: [buildSongSection(0), buildSongSection(1), buildSongSection(0), buildSongSection(1)],
     chords: SONG_CHORD_MARKS,
-    start: 1,
   },
   { id: 'penta', label: '分解', note: '同一套音上的分解和弦', steps: PENTA.length, sections: [PENTA], chords: [] },
 ];
@@ -806,6 +808,13 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const [timbre, setTimbre] = useState<ScTimbre>('pluck');
   const [roll, setRoll] = useState({ w: 0, h: 0 });
 
+  // 换曲目时把段落游标拉回该曲目的起点，避免沿用上一首的段号
+  useEffect(() => {
+    const next = tuneById(tune).start ?? 0;
+    sectionRef.current = next;
+    setSection(next);
+  }, [tune]);
+
   const hudRef = useRef(hud);
   hudRef.current = hud;
   const startCb = useRef(onStart);
@@ -1108,6 +1117,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const tuneDef = tuneById(tune);
   const [section, setSection] = useState(0);
   const sectionRef = useRef(0);
+  const safeSection = Math.min(section, tuneDef.sections.length - 1);
   const steps = tuneDef.steps;
   const stepW = gridW / steps;
   const ruler = 15;
@@ -1155,7 +1165,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
                 {String(i + 1).padStart(2, '0')}
               </text>
             ) : null}
-            {(tuneDef.sections[section]?.[i] ?? []).map(([row, vel], k) => {
+            {(tuneDef.sections[safeSection]?.[i] ?? []).map(([row, vel], k) => {
               const y = ruler + (NOTES.length - 1 - row) * rowH;
               return (
                 <rect
@@ -1216,7 +1226,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
         <div className="sc-roll__bar-head">
           <span className="sc-roll__k">STEP SEQUENCER</span>
           <span className="sc-roll__m">
-            第 {section + 1}/{tuneDef.sections.length} 段 · {steps} 步 · 每步 <b>1/8</b>
+            第 {safeSection + 1}/{tuneDef.sections.length} 段 · {steps} 步 · 每步 <b>1/8</b>
           </span>
         </div>
         <div className="sc-roll__body" ref={rollRef}>
