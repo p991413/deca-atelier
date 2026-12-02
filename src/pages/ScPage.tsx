@@ -7,7 +7,7 @@ import {
   ScStage,
   type ScApi,
   type ScTimbre,
-  type ScTune,
+  type ScTuneId,
 } from '../components/ScStage';
 
 /** SynthDef 片段：只是写法示范，真正发声的是 ScStage 里的 Web Audio 图 */
@@ -64,7 +64,7 @@ export function ScPage() {
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState<number>(110);
   const [timbre, setTimbre] = useState<ScTimbre>('pluck');
-  const [tune, setTune] = useState<ScTune>('canon');
+  const [tune, setTune] = useState<ScTuneId>('canon');
   const [reverb, setReverb] = useState(true);
 
   const toggle = useCallback(() => {
@@ -85,7 +85,7 @@ export function ScPage() {
     api.current?.setTimbre(v);
   }, []);
 
-  const pickTune = useCallback((v: ScTune) => {
+  const pickTune = useCallback((v: ScTuneId) => {
     setTune(v);
     api.current?.setTune(v);
   }, []);
@@ -102,7 +102,7 @@ export function ScPage() {
       index="07"
       title="声音合成"
       latin="SuperCollider"
-      lead="声音不是素材，是算出来的波形：默认这条卡农，D 大调八个和弦循环，旋律与和声都由振荡器实时合成。"
+      lead="声音不是素材，是算出来的波形：默认这条卡农，D 大调八个和弦走两轮（约 26 秒），旋律与和声都由振荡器实时合成。"
       meta={[
         { k: '曲目', v: '卡农' },
         { k: '音色', v: '3 组' },

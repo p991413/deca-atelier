@@ -51,7 +51,7 @@
   position: relative;
   z-index: 3;
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(180px, 0.85fr) auto auto;
+  grid-template-columns: minmax(170px, 1fr) minmax(150px, 0.8fr) minmax(150px, 0.8fr) auto auto;
   align-items: center;
   gap: 1.1rem;
   padding: 0.72rem 0.95rem;

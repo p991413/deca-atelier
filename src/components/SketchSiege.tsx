@@ -14,8 +14,8 @@ const STEP = 1 / 60;
 const G = 9.8;
 
 const BRICK = { thick: 0.5, h: 0.34, w: 0.62 };
-const COLS = 7;
-const ROWS = 8;
+const PYRAMID_ROWS = 8;
+const BASE_COLS = 9;
 const WALL_X = -3.0;
 const WALL_Z = -0.5;
 
@@ -26,6 +26,8 @@ const MAX_SPEED = 9.2;
 const CHARGE_TIME = 1.05;
 const MIN_ANGLE = -6;
 const MAX_ANGLE = 62;
+const MIN_YAW = -30;
+const MAX_YAW = 30;
 const HIT_STOP = 0.11; // 秒
 
 type Vec3 = { x(): number; y(): number; z(): number };
@@ -35,6 +37,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export function SketchSiege() {
   const host = useRef<HTMLDivElement>(null);
   const [angle, setAngle] = useState(22);
+  const [yawDeg, setYawDeg] = useState(0);
   const [hardness, setHardness] = useState(0.5);
 
   const angleRefEl = useRef<HTMLSpanElement>(null);
@@ -43,14 +46,20 @@ export function SketchSiege() {
   const brokenRefEl = useRef<HTMLSpanElement>(null);
   const shotsRefEl = useRef<HTMLSpanElement>(null);
   const fireFill = useRef<HTMLElement>(null);
-  const api = useRef<{ press: () => void; release: () => void; reset: () => void }>({
+  const api = useRef<{
+    press: () => void;
+    release: () => void;
+    reset: () => void;
+    aiming: (on: boolean) => void;
+  }>({
     press: () => {},
     release: () => {},
     reset: () => {},
+    aiming: () => {},
   });
 
-  const params = useRef({ angle, hardness });
-  params.current = { angle, hardness };
+  const params = useRef({ angle, yawDeg, hardness });
+  params.current = { angle, yawDeg, hardness };
 
   useEffect(() => {
     const el = host.current;
@@ -217,6 +226,12 @@ export function SketchSiege() {
       life: 0,
     }));
 
+    /* ── 炮管延长线：拖动角度滑杆时显示，像瞄准镜里的指示线 ── */
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
+    const rayLine = new THREE.LineSegments(rayGeo, aimMat);
+    rayLine.visible = false;
+    scene.add(rayLine);
+
     /* ── 命中冲击环 ── */
     const impactRing = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(
@@ -246,9 +261,10 @@ export function SketchSiege() {
     let hitStop = 0;
     let shake = 0;
     let settled = false;
+    let totalBricks = 1;
     let settleAt = 0;
 
-    const st = { angle: params.current.angle, hardness: params.current.hardness, charging: false, charge: 0, shots: 0, broken: 0, live: false };
+    const st = { angle: params.current.angle, yaw: params.current.yawDeg, hardness: params.current.hardness, charging: false, aiming: false, charge: 0, shots: 0, broken: 0, live: false };
 
     const addBrick = (x: number, y: number, z: number) => {
       const shape = track(new A.btBoxShape(new A.btVector3(BRICK.thick / 2, BRICK.h / 2, BRICK.w / 2)));
@@ -279,25 +295,26 @@ export function SketchSiege() {
         scene.remove(b.mesh);
       });
       bricks.length = 0;
-      for (let r = 0; r < ROWS; r++) {
-        const stagger = r % 2 === 0 ? 0 : 0.16;
-        for (let c = 0; c < COLS; c++) {
+      // 金字塔：每上一层少一块，重心落在底座，打塌一角也不至于整面倒
+      for (let r = 0; r < PYRAMID_ROWS; r += 1) {
+        const n = BASE_COLS - r;
+        for (let c = 0; c < n; c += 1) {
           addBrick(
             WALL_X,
             0.02 + BRICK.h / 2 + r * (BRICK.h + 0.004),
-            WALL_Z + (c - (COLS - 1) / 2) * 0.64 + stagger,
+            WALL_Z + (c - (n - 1) / 2) * 0.65,
           );
         }
       }
+      totalBricks = bricks.length;
       settleAt = 0; // 下一次渲染时重新开始计时
     };
 
-    const muzzlePoint = (angleDeg: number) => {
-      const rad = (angleDeg * Math.PI) / 180;
-      return {
-        dir: new THREE.Vector3(-Math.cos(rad), Math.sin(rad), 0),
-        pos: CANNON.clone().add(new THREE.Vector3(-Math.cos(rad), Math.sin(rad), 0).multiplyScalar(BARREL_LEN)),
-      };
+    const muzzlePoint = (angleDeg: number, yaw: number) => {
+      const p = (angleDeg * Math.PI) / 180;
+      const y = (yaw * Math.PI) / 180;
+      const dir = new THREE.Vector3(-Math.cos(p) * Math.cos(y), Math.sin(p), Math.cos(p) * Math.sin(y));
+      return { dir, pos: CANNON.clone().addScaledVector(dir, BARREL_LEN) };
     };
 
     const burst = (at: THREE.Vector3) => {
@@ -337,7 +354,7 @@ export function SketchSiege() {
 
     const spawnProjectile = () => {
       if (!world || projectile) return;
-      const { dir, pos } = muzzlePoint(st.angle);
+      const { dir, pos } = muzzlePoint(st.angle, st.yaw);
       const speed = MIN_SPEED + st.charge * (MAX_SPEED - MIN_SPEED);
       const mass = 5 + st.hardness * 13;
 
@@ -435,6 +452,9 @@ export function SketchSiege() {
         if (st.charge > 0.03) spawnProjectile();
         st.charge = 0;
       },
+      aiming: (on: boolean) => {
+        st.aiming = on;
+      },
       reset: () => {
         removeProjectile();
         rebuildWall();
@@ -456,16 +476,29 @@ export function SketchSiege() {
       last = now;
 
       st.angle = params.current.angle;
+      st.yaw = params.current.yawDeg;
       st.hardness = params.current.hardness;
 
       if (st.charging) st.charge = Math.min(1, st.charge + dt / CHARGE_TIME);
 
       const rad = (st.angle * Math.PI) / 180;
+      cannon.rotation.y = (st.yaw * Math.PI) / 180;
       barrel.rotation.z = -rad;
+
+      // 延长线
+      const showRay = st.aiming || st.charging;
+      rayLine.visible = showRay;
+      if (showRay) {
+        const { dir, pos } = muzzlePoint(st.angle, st.yaw);
+        const arr = rayGeo.getAttribute('position') as THREE.BufferAttribute;
+        arr.setXYZ(0, pos.x, pos.y, pos.z);
+        arr.setXYZ(1, pos.x + dir.x * 15, pos.y + dir.y * 15, pos.z + dir.z * 15);
+        arr.needsUpdate = true;
+      }
 
       // 弹道预测
       if (st.charging) {
-        const { dir, pos } = muzzlePoint(st.angle);
+        const { dir, pos } = muzzlePoint(st.angle, st.yaw);
         const speed = MIN_SPEED + st.charge * (MAX_SPEED - MIN_SPEED);
         const p = pos.clone();
         const v = dir.clone().multiplyScalar(speed);
@@ -608,7 +641,7 @@ export function SketchSiege() {
         const range = (speed * speed * Math.sin(2 * Math.max(rad, 0.02))) / G;
         speedRefEl.current.textContent = `${speed.toFixed(1)} m/s · ${range.toFixed(1)} m`;
       }
-      if (brokenRefEl.current) brokenRefEl.current.textContent = `${Math.round((broken / (COLS * ROWS)) * 100)}%`;
+      if (brokenRefEl.current) brokenRefEl.current.textContent = `${Math.round((broken / Math.max(1, totalBricks)) * 100)}%`;
       if (shotsRefEl.current) shotsRefEl.current.textContent = String(st.shots);
 
       renderer.render(scene, camera);
@@ -638,7 +671,7 @@ export function SketchSiege() {
       if (world) bricks.forEach((b) => world.removeRigidBody(b.body));
       bricks.length = 0;
       owned.forEach((o) => { try { A?.destroy(o); } catch { /* gone */ } });
-      [gridGeo, tickGeo, aimGeo, crossGeo, shardGeo].forEach((g) => g.dispose());
+      [gridGeo, tickGeo, aimGeo, crossGeo, shardGeo, rayGeo].forEach((g) => g.dispose());
       [lineBright, lineMid, lineFaint, fillMat, aimMat, hotLine, shardMat].forEach((m) => m.dispose());
       impactRing.geometry.dispose();
       (impactRing.material as THREE.Material).dispose();
@@ -687,7 +720,7 @@ export function SketchSiege() {
         </label>
 
         <label className="sketch-ctl">
-          <span className="sketch-ctl__k">炮口角度</span>
+          <span className="sketch-ctl__k">炮口仰角</span>
           <input
             className="sketch-range"
             type="range"
@@ -696,9 +729,30 @@ export function SketchSiege() {
             step={1}
             value={angle}
             onChange={(e) => setAngle(Number(e.target.value))}
-            aria-label="炮口角度"
+            onPointerDown={() => api.current.aiming(true)}
+            onPointerUp={() => api.current.aiming(false)}
+            onPointerCancel={() => api.current.aiming(false)}
+            aria-label="炮口仰角"
           />
           <b className="sketch-ctl__v">{angle}°</b>
+        </label>
+
+        <label className="sketch-ctl">
+          <span className="sketch-ctl__k">炮口左右</span>
+          <input
+            className="sketch-range"
+            type="range"
+            min={MIN_YAW}
+            max={MAX_YAW}
+            step={1}
+            value={yawDeg}
+            onChange={(e) => setYawDeg(Number(e.target.value))}
+            onPointerDown={() => api.current.aiming(true)}
+            onPointerUp={() => api.current.aiming(false)}
+            onPointerCancel={() => api.current.aiming(false)}
+            aria-label="炮口左右"
+          />
+          <b className="sketch-ctl__v">{yawDeg > 0 ? `+${yawDeg}°` : `${yawDeg}°`}</b>
         </label>
 
         <button

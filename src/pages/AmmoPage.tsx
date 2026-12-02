@@ -148,7 +148,7 @@ export function AmmoPage() {
         <section className="wrap sketch-block">
           <header className="sketch-block__head">
             <span className="sketch-block__t">线条素描 · 攻城</span>
-            <span className="sketch-block__m">56 块砖 · 长按蓄力 · Bullet 求解坍塌</span>
+            <span className="sketch-block__m">44 块砖（金字塔）· 长按蓄力 · Bullet 求解坍塌</span>
           </header>
           <SketchSiege />
           <p className="sketch-block__note">

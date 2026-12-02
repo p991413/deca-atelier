@@ -25,7 +25,7 @@ export type ScApi = {
   setBpm: (bpm: number) => void;
   setTimbre: (t: ScTimbre) => void;
   setReverb: (on: boolean) => void;
-  setTune: (t: ScTune) => void;
+  setTune: (t: ScTuneId) => void;
 };
 
 export type ScHudRefs = {
@@ -54,40 +54,76 @@ const NOTES = [
   { name: 'D4', midi: 62, hz: 293.66 },
 ] as const;
 
-const STEPS = 24;
-
 type Hit = readonly [row: number, vel: number];
 
-export type ScTune = 'canon' | 'penta';
+export type ScTuneId = 'canon' | 'song' | 'penta';
 
-export const SC_TUNES: { id: ScTune; label: string; note: string }[] = [
-  { id: 'canon', label: '卡农', note: 'D 大调 · 8 小节和声循环' },
-  { id: 'penta', label: '分解', note: '同一套音上的分解和弦' },
-];
+export type ScTune = {
+  id: ScTuneId;
+  label: string;
+  note: string;
+  /** 一轮多少步（每步 1/8 音符） */
+  steps: number;
+  pattern: readonly (readonly Hit[])[];
+  /** 卷帘标尺上的和弦标记（按步位置） */
+  chords?: readonly { at: number; name: string }[];
+};
 
-/** 卡农：D–A–Bm–F#m–G–D–G–A，每 3 步一个和弦；旋律是那条下行的主题 */
+/* ── 卡农：D–A–Bm–F#m–G–D–G–A，每个和弦 6 步，两轮（第二轮的旋律换个走向） ── */
 const CANON_CHORDS = ['D', 'A', 'Bm', 'F#m', 'G', 'D', 'G', 'A'] as const;
 const CANON_BLOCKS: { bass: number; chord: [number, number]; mel: number }[] = [
-  { bass: 0, chord: [2, 4], mel: 7 }, // D  : D3  / F#3 A3 / D4
-  { bass: 4, chord: [6, 1], mel: 6 }, // A  : A3  / C#4 E3 / C#4
-  { bass: 5, chord: [7, 2], mel: 5 }, // Bm : B3  / D4  F#3 / B3
-  { bass: 2, chord: [4, 6], mel: 4 }, // F#m: F#3 / A3  C#4 / A3
-  { bass: 3, chord: [5, 7], mel: 3 }, // G  : G3  / B3  D4  / G3
-  { bass: 0, chord: [2, 4], mel: 2 }, // D  : D3  / F#3 A3 / F#3
-  { bass: 3, chord: [5, 7], mel: 3 }, // G  : G3  / B3  D4  / G3
-  { bass: 4, chord: [6, 1], mel: 4 }, // A  : A3  / C#4 E3 / A3
+  { bass: 0, chord: [2, 4], mel: 7 },
+  { bass: 4, chord: [6, 1], mel: 6 },
+  { bass: 5, chord: [7, 2], mel: 5 },
+  { bass: 2, chord: [4, 6], mel: 4 },
+  { bass: 3, chord: [5, 7], mel: 3 },
+  { bass: 0, chord: [2, 4], mel: 2 },
+  { bass: 3, chord: [5, 7], mel: 3 },
+  { bass: 4, chord: [6, 1], mel: 4 },
 ];
 
-const CANON: readonly (readonly Hit[])[] = Array.from({ length: STEPS }, (_, i) => {
-  const block = CANON_BLOCKS[Math.floor(i / 3)];
-  const slot = i % 3;
-  if (!block) return [];
-  if (slot === 0) return [[block.bass, 0.95]] as const;
-  if (slot === 1) return [[block.chord[0], 0.6], [block.chord[1], 0.52]] as const;
-  return [[block.mel, 0.72]] as const;
-});
+function buildCanon(): Hit[][] {
+  const out: Hit[][] = [];
+  for (let cycle = 0; cycle < 2; cycle += 1) {
+    CANON_BLOCKS.forEach((b, i) => {
+      const mel = cycle === 0 ? b.mel : ([2, 1, 0, 2, 3, 4, 3, 2][i] ?? b.mel);
+      // 一个和弦铺 6 步：根音 – 内声 – 旋律 – 内声 – 内声+根 – 旋律
+      out.push([[b.bass, 0.95]]);
+      out.push([[b.chord[0], 0.52], [b.chord[1], 0.46]]);
+      out.push([[mel, 0.72]]);
+      out.push([[b.chord[0], 0.5]]);
+      out.push([[b.chord[1], 0.5], [b.bass, 0.55]]);
+      out.push([[mel, 0.62], [b.chord[0], 0.4]]);
+    });
+  }
+  return out;
+}
 
-/** 分解和弦：低音落在 1 / 9 / 17，上声部在弱拍上绕 */
+/* ── 《我真的特别爱你》：从音轨里抽出的主旋律动机，Bb 大调移调到 D ── */
+function buildSong(): Hit[][] {
+  // 8 个 6 步的乐句块：D | A | Bm | G | D | A | Bm | G
+  const blocks: { bass: number; chord: [number, number]; mel: number[] }[] = [
+    { bass: 0, chord: [2, 4], mel: [4, 5, 6, 7] },      // D : A B C# D
+    { bass: 4, chord: [6, 1], mel: [6, 5, 4] },         // A : C# B A
+    { bass: 5, chord: [7, 2], mel: [5, 6, 7] },         // Bm: B C# D
+    { bass: 3, chord: [5, 7], mel: [6, 5, 4, 2] },      // G : C# B A F#
+    { bass: 0, chord: [2, 4], mel: [7, 6, 5, 4] },      // D
+    { bass: 4, chord: [6, 1], mel: [5, 4, 2] },         // A
+    { bass: 5, chord: [7, 2], mel: [4, 5, 6] },         // Bm
+    { bass: 3, chord: [5, 7], mel: [7, 6, 5, 4] },      // G
+  ];
+  const out: Hit[][] = [];
+  blocks.forEach((b) => {
+    out.push([[b.bass, 0.92]]);
+    out.push([[b.mel[0], 0.78], [b.chord[0], 0.42]]);
+    out.push([]);
+    out.push([[b.mel[1] ?? b.chord[0], 0.7], [b.chord[1], 0.4]]);
+    out.push([[b.bass, 0.5]]);
+    out.push([[b.mel[2] ?? b.chord[1], 0.74], [b.mel[3] ?? b.chord[0], 0.62]]);
+  });
+  return out;
+}
+
 const PENTA: readonly (readonly Hit[])[] = [
   [[0, 0.95], [5, 0.55]],
   [],
@@ -115,10 +151,36 @@ const PENTA: readonly (readonly Hit[])[] = [
   [[5, 0.56]],
 ];
 
-const PATTERNS: Record<ScTune, readonly (readonly Hit[])[]> = {
-  canon: CANON,
+const CANON_PATTERN = buildCanon();
+const SONG_PATTERN = buildSong();
+
+export const SC_TUNES: ScTune[] = [
+  {
+    id: 'canon',
+    label: '卡农',
+    note: 'D 大调 · 8 个和弦 × 两轮，约 26 秒',
+    steps: CANON_PATTERN.length,
+    pattern: CANON_PATTERN,
+    chords: CANON_PATTERN.map((_, i) => ({ at: i * 6, name: CANON_CHORDS[i % 8] })),
+  },
+  {
+    id: 'song',
+    label: '特别爱你',
+    note: '《我真的特别爱你》主旋律动机 · 移调到 D 大调',
+    steps: SONG_PATTERN.length,
+    pattern: SONG_PATTERN,
+    chords: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ at: i * 6, name: ['D', 'A', 'Bm', 'G'][i % 4] })),
+  },
+  { id: 'penta', label: '分解', note: '同一套音上的分解和弦', steps: PENTA.length, pattern: PENTA },
+];
+
+const PATTERNS: Record<ScTuneId, readonly (readonly Hit[])[]> = {
+  canon: CANON_PATTERN,
+  song: SONG_PATTERN,
   penta: PENTA,
 };
+
+const tuneById = (id: ScTuneId) => SC_TUNES.find((t) => t.id === id) ?? SC_TUNES[0];
 
 const VOICE: Record<ScTimbre, { label: string; rows: [string, string][] }> = {
   pluck: {
@@ -174,7 +236,7 @@ class ScSynth {
 
   private bpm = 110;
   private timbre: ScTimbre = 'pluck';
-  private tune: ScTune = 'canon';
+  private tune: ScTuneId = 'canon';
   private running = false;
   private timer = 0;
   private nextTime = 0;
@@ -279,7 +341,7 @@ class ScSynth {
     this.timbre = t;
   }
 
-  setTune(t: ScTune) {
+  setTune(t: ScTuneId) {
     this.tune = t;
     this.nextStep = 0;
   }
@@ -498,7 +560,7 @@ class ScSynth {
       this.queue.push({ step, time: this.nextTime });
       if (this.queue.length > 96) this.queue.shift();
       this.nextTime += this.stepDur;
-      this.nextStep = (step + 1) % STEPS;
+      this.nextStep = (step + 1) % PATTERNS[this.tune].length;
     }
   };
 
@@ -649,7 +711,7 @@ type Props = {
   apiRef: RefObject<ScApi | null>;
   hud: ScHudRefs;
   playing: boolean;
-  tune: ScTune;
+  tune: ScTuneId;
   onStart?: () => void;
 };
 
@@ -712,7 +774,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
       setBpm(v: number) {
         engineRef.current?.setBpm(v);
       },
-      setTune(t: ScTune) {
+      setTune(t: ScTuneId) {
         engineRef.current?.setTune(t);
       },
       setTimbre(t: ScTimbre) {
@@ -960,7 +1022,9 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const rollH = roll.h;
   const gutter = 44;
   const gridW = Math.max(0, roll.w - gutter);
-  const stepW = gridW / STEPS;
+  const tuneDef = tuneById(tune);
+  const steps = tuneDef.steps;
+  const stepW = gridW / steps;
   const ruler = 15;
   const rowH = Math.max(0, (rollH - ruler) / NOTES.length);
   geom.current = { gutter, stepW };
@@ -968,7 +1032,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const rollSvg = useMemo(() => {
     if (roll.w <= 0 || rollH <= 0) return null;
     return (
-      <svg className="sc-roll__svg" width={roll.w} height={rollH} aria-label="24 步音序，D 大调 8 个音高">
+      <svg className="sc-roll__svg" width={roll.w} height={rollH} aria-label="步进音序，D 大调 8 个音高">
         {NOTES.map((n, r) => {
           const y = ruler + (NOTES.length - 1 - r) * rowH;
           return (
@@ -986,7 +1050,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
             </g>
           );
         })}
-        {Array.from({ length: STEPS }, (_, i) => (
+        {Array.from({ length: steps }, (_, i) => (
           <g
             key={i}
             ref={(el) => {
@@ -997,15 +1061,15 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
           >
             <rect className="sc-roll__colbg" x={0.5} y={ruler} width={stepW - 1} height={rollH - ruler} />
             {i % 8 === 0 && <line className="sc-roll__bar" x1={0.5} y1={ruler} x2={0.5} y2={rollH} />}
-            {tune === 'canon' && i % 3 === 0 ? (
+            {tuneDef.chords?.find((c) => c.at === i) ? (
               <text className="sc-roll__chord" x={3} y={10}>
-                {CANON_CHORDS[i / 3]}
+                {tuneDef.chords.find((c) => c.at === i)?.name}
               </text>
-            ) : (
+            ) : i % 6 === 0 ? (
               <text className="sc-roll__tick" x={3} y={10}>
                 {String(i + 1).padStart(2, '0')}
               </text>
-            )}
+            ) : null}
             {PATTERNS[tune][i].map(([row, vel], k) => {
               const y = ruler + (NOTES.length - 1 - row) * rowH;
               return (
@@ -1067,7 +1131,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
         <div className="sc-roll__bar-head">
           <span className="sc-roll__k">STEP SEQUENCER</span>
           <span className="sc-roll__m">
-            24 步 · D 大调 · 每步 <b>1/8</b>
+            {steps} 步 · D 大调 · 每步 <b>1/8</b>
           </span>
         </div>
         <div className="sc-roll__body" ref={rollRef}>
