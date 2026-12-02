@@ -244,7 +244,7 @@ export function ThreePage() {
   const [fps, setFps] = useState(60);
   const [waveSpeed, setWaveSpeed] = useState(1);
   const [waveAmp, setWaveAmp] = useState(1);
-  const [chroma, setChroma] = useState(1);
+  const [tunnelSpeed, setTunnelSpeed] = useState(1);
   const [shape, setShape] = useState<0 | 1 | 2>(1);
   const [globeSpeed, setGlobeSpeed] = useState(1);
   const [globeDensity, setGlobeDensity] = useState(0.86);
@@ -257,7 +257,7 @@ export function ThreePage() {
       index="02"
       title="三维"
       latin="Three.js"
-      lead="五个舞台，全部实时：全球航线、丝线光刻花、粒子潮汐、棱镜隧道、点云塑形。拖动或滚动，它们才会开始动。"
+      lead="五个舞台，全部实时：全球航线、丝线光刻花、粒子潮汐、时光隧道、点云塑形。双击地球会有一圈网格脉冲。"
       meta={[{ k: '城市', v: `${GLOBE_TOTAL.cities}` }, { k: '航线', v: `${GLOBE_TOTAL.arcs}` }, { k: '渲染', v: 'WebGL 2' }]}
       hud={(
         <>
@@ -307,16 +307,16 @@ export function ThreePage() {
 
             <section className="th-block">
               <header className="th-head">
-                <span className="th-head__t">棱镜隧道</span>
-                <span className="th-head__m">全屏片元着色 · 无色散几何</span>
+                <span className="th-head__t">时光隧道</span>
+                <span className="th-head__m">圆柱内壁 · 光斑沿纵深流动</span>
               </header>
-              <div className="th-stage"><TunnelStage chroma={chroma} /></div>
+              <div className="th-stage"><TunnelStage speed={tunnelSpeed} /></div>
               <div className="th-ctrl">
-                <span className="th-ctrl__k">色散</span>
-                {[0, 1, 2.4].map((v) => (
-                  <button key={v} className="th-chip" data-on={chroma === v} onClick={() => setChroma(v)}>{v === 0 ? '关' : v === 1 ? '弱' : '强'}</button>
+                <span className="th-ctrl__k">流速</span>
+                {[0.6, 1, 2].map((v) => (
+                  <button key={v} className="th-chip" data-on={tunnelSpeed === v} onClick={() => setTunnelSpeed(v)}>{v}×</button>
                 ))}
-                <span className="th-hint">移动指针 → 视差</span>
+                <span className="th-hint">指针左右 → 扭转 · 上下 → 换向</span>
               </div>
             </section>
           </div>
@@ -380,7 +380,7 @@ export function ThreePage() {
         { k: 'GEOMETRY', t: '参数化花瓣', d: '极坐标曲线叠加扭转，九片花瓣共 63 条丝线，一次生成，不加载模型。' },
         { k: 'POST', t: '泛光后处理', d: 'UnrealBloom 提取高亮区域再模糊叠加，光才有重量。' },
         { k: 'VERTEX', t: '潮汐在 GPU 上算', d: '22,000 个点的位移全在顶点着色器里完成，CPU 每帧只更新一个时间。' },
-        { k: 'FRAGMENT', t: '隧道没有几何体', d: '整块画面是一个片元着色器：极坐标 + 噪声 + 色散偏移。' },
+        { k: 'TUNNEL', t: '隧道是一根圆柱', d: '内壁贴一张程序化光斑图，指针上下改变流向、左右让整根管子扭转。' },
         { k: 'MORPH', t: '点云三态插值', d: '每个点带三组坐标，球 / 环结 / 立方之间用一次 mix 完成变形。' },
         { k: 'IDLE', t: '离屏即停', d: '每个舞台用 IntersectionObserver 自查，滚出视口就停掉 requestAnimationFrame。' },
         { k: 'INPUT', t: '指针与拖拽', d: '视差、涟漪、旋转都来自同一个指针向量，阻尼不同，手感才不一样。' },

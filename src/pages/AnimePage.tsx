@@ -1,250 +1,199 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createTimeline, stagger } from 'animejs';
 import type { Timeline } from 'animejs';
 import { ExhibitFrame } from '../components/ExhibitFrame';
-import { AnimeSettle } from '../components/AnimeSettle';
-import { AnimeChart } from '../components/AnimeChart';
-import { ARC_R, BARS, CHECK_LEN, circum } from '../components/animeSpec';
+import { AnimeMandala } from '../components/AnimeMandala';
+import { circumference, phaseAt, R_TICK_OUT, rnd, SEG, TOTAL } from '../components/animeSpec';
 import '../styles/anime.css';
 
 /* ────────────────────────────────────────────────────────────
    参数
    ──────────────────────────────────────────────────────────── */
 
-const DURS = [600, 1200, 2000] as const;
-const STAGS = [20, 60, 120] as const;
-
 const EASES = [
   { k: 'outExpo', label: 'Expo' },
   { k: 'inOutQuart', label: 'Quart' },
-  { k: 'outBack', label: 'Back' },
   { k: 'outElastic', label: 'Elastic' },
+  { k: 'inOutSine', label: 'Sine' },
 ] as const;
 
 type EaseKey = (typeof EASES)[number]['k'];
-type Rig = { dur: number; stag: number; ease: EaseKey };
+
+const TICKS = [48, 72, 96] as const;
+
+/** 涟漪强度：振幅（scaleY 偏移）与正弦波的不透明度 */
+const RIPPLES = [
+  { k: '关', a: 0, w: 0 },
+  { k: '中', a: 0.058, w: 0.44 },
+  { k: '强', a: 0.105, w: 0.72 },
+] as const;
+
+const SPEEDS = [0.5, 1, 2] as const;
+
+type Cfg = { ease: EaseKey; ticks: number; ripple: number; speed: number };
+
+/** 旋转阶段里三组弧各自转过的角度：外层慢、中层反向、内层最快 */
+const ARC_SPIN = [46, -150, 318];
 
 /* ────────────────────────────────────────────────────────────
-   时间轴编排：所有关键帧时间都由 (D, S) 算出来，
-   标尺上的分段和真正的 timeline 用的是同一份 plan。
-   ──────────────────────────────────────────────────────────── */
-
-function plan(D: number, S: number) {
-  const a = {
-    ringDur: D * 0.32,
-    progStart: D * 0.2,
-    progDur: D * 0.6,
-    collapse: D * 0.82,
-    check: D * 0.845,
-    checkDur: D * 0.145,
-    receipt: D * 0.87,
-    receiptDur: D * 0.15,
-    glow: D * 0.83,
-    glowDur: D * 0.1,
-  };
-  const b = {
-    barsStart: D * 0.04,
-    barsDur: D * 0.46,
-    valStart: D * 0.1,
-    valDur: D * 0.22,
-    lineStart: D * 0.28,
-    lineDur: D * 0.44,
-    dotStart: D * 0.3,
-    axis: D * 0.42,
-    axisDur: D * 0.2,
-    peak: D * 0.76,
-    peakDur: D * 0.16,
-  };
-  const barEnd = b.barsStart + S * (BARS.length - 1) + b.barsDur;
-  const peakEnd = b.peak + b.peakDur;
-  const breathe = Math.max(barEnd, peakEnd) + D * 0.03;
-  const breatheDur = D * 0.15;
-  const total = Math.max(
-    barEnd,
-    a.progStart + a.progDur,
-    a.check + a.checkDur,
-    a.receipt + a.receiptDur,
-    b.lineStart + b.lineDur,
-    breathe + breatheDur,
-  );
-  return {
-    a,
-    b: { ...b, barEnd, peakEnd, breathe, breatheDur, dotStagger: b.lineDur / (BARS.length - 1) },
-    total,
-  };
-}
-
-/* ────────────────────────────────────────────────────────────
-   建轴：每次都从头建一条 timeline（不是重播），
-   由页面把旧轴 revert 掉、新的 seek 回同一进度。
+   建轴：五段挂在同一条 7.2 秒的时间轴上
    ──────────────────────────────────────────────────────────── */
 
 function buildTimeline(
   root: HTMLElement,
-  rig: Rig,
+  cfg: Cfg,
   hooks: { onHead: (tl: Timeline) => void; onDone: (tl: Timeline) => void },
-): { tl: Timeline; paint: () => void } {
+): Timeline {
   const q = <E extends Element>(sel: string) => root.querySelector<E>(sel);
   const qa = <E extends Element>(sel: string) => Array.from(root.querySelectorAll<E>(sel));
 
-  const { a: A, b: B } = plan(rig.dur, rig.stag);
-  const D = rig.dur;
-  const S = rig.stag;
-
-  /* two numbers that are text, not style: they get repainted from the proxy
-     values after every seek so a rewound frame never keeps an old readout */
-  const counter = { v: 0 };
-  const reveal = { w: 0 };
-  const num = root.querySelector<HTMLElement>('[data-an="num"]');
-  const clipRect = root.querySelector<SVGRectElement>('[data-an="reveal"]');
-  const paint = () => {
-    if (num) {
-      const s = String(Math.round(Math.min(100, Math.max(0, counter.v))));
-      if (num.textContent !== s) num.textContent = s;
-    }
-    if (clipRect) {
-      const s = Math.min(101, Math.max(0, reveal.w)).toFixed(2);
-      if (clipRect.getAttribute('width') !== s) clipRect.setAttribute('width', s);
-    }
-  };
-
   const tl = createTimeline({
     autoplay: false,
-    defaults: { ease: rig.ease },
-    onUpdate: (self) => {
-      hooks.onHead(self);
-      paint();
-    },
+    playbackRate: cfg.speed,
+    defaults: { ease: cfg.ease },
+    onUpdate: hooks.onHead,
     onComplete: hooks.onDone,
   });
 
-  /* ── A · 结算成功 ───────────────────────────────────────── */
+  /* ── ① 装配 0 – 2000：刻度从散落到归位，中心细圆同时浮现 ── */
 
-  const rings = qa<SVGCircleElement>('[data-an="ring"]');
-  const arc = q<SVGCircleElement>('[data-an="arc"]');
-  const ringGroup = q<SVGGElement>('[data-an="ringGroup"]');
-  const arcWrap = q<SVGGElement>('[data-an="arcWrap"]');
-  const disc = q<SVGCircleElement>('[data-an="disc"]');
-  const check = q<SVGPathElement>('[data-an="check"]');
-  const glow = q<SVGGElement>('[data-an="glow"]');
-  const core = q<HTMLElement>('[data-an="numwrap"]');
-  const receipt = q<HTMLElement>('[data-an="receipt"]');
-  const steps = qa<HTMLElement>('[data-an="step"]');
+  const ticks = qa<SVGGElement>('[data-an="tick"]');
+  const tickLines = qa<SVGLineElement>('[data-an="tickline"]');
+  const core = q<SVGGElement>('[data-an="core"]');
+  const rail = q<SVGCircleElement>('[data-an="rail"]');
+  const spread = 820 / Math.max(1, ticks.length);
 
-  if (rings.length) {
+  if (rail) {
+    tl.add(rail, { strokeDashoffset: [circumference(R_TICK_OUT), 0], duration: 1180 }, 120);
+  }
+
+  if (ticks.length) {
     tl.add(
-      rings,
+      ticks,
       {
-        strokeDashoffset: (el?: unknown) => {
-          const node = el as SVGCircleElement | undefined;
-          return [circum(Number(node?.getAttribute('r') ?? 0)), 0];
-        },
-        duration: A.ringDur,
-        delay: stagger(S),
+        translateY: (_el: unknown, i = 0) => [-26 - rnd(i, 1) * 44, 0],
+        rotate: (_el: unknown, i = 0) => [(rnd(i, 2) - 0.5) * 26, 0],
+        opacity: [0, 1],
+        duration: 880,
+        delay: stagger(spread),
       },
       0,
     );
-  }
-
-  if (arc) {
-    tl.add(arc, { strokeDashoffset: [circum(ARC_R), 0], duration: A.progDur }, A.progStart);
-  }
-
-  /* 环心计数：先压 0，再随进度环走到 100。
-     两段写在一起，动画从 0 开始就一直在场，往回拖也不会留下旧读数 */
-  tl.add(
-    counter,
-    {
-      v: [
-        { to: 0, duration: A.progStart },
-        { to: 100, duration: A.progDur },
-      ],
-      onUpdate: paint,
-    },
-    0,
-  );
-
-  if (steps.length) {
     tl.add(
-      steps,
-      { opacity: [0.16, 1], duration: D * 0.08, delay: stagger(D * 0.34, { start: D * 0.04 }) },
+      tickLines,
+      {
+        scaleY: (_el: unknown, i = 0) => [0.32 + rnd(i, 3) * 1.15, 1],
+        duration: 880,
+        delay: stagger(spread),
+      },
       0,
     );
-  }
-
-  /* 收束：环缩、数字退场、对勾描边、光晕一闪、回执弹出 */
-  if (ringGroup) {
-    tl.add(ringGroup, { scale: [1, 0.92], opacity: [1, 0.2], duration: D * 0.13 }, A.collapse);
-  }
-  if (arcWrap) {
-    tl.add(arcWrap, { scale: [1, 0.955], duration: D * 0.13 }, A.collapse);
   }
   if (core) {
-    tl.add(core, { opacity: [1, 0], duration: D * 0.08 }, A.collapse);
-  }
-  if (disc) {
-    tl.add(disc, { opacity: [0, 1], scale: [0.82, 1], duration: D * 0.16 }, A.collapse + D * 0.02);
-  }
-  if (check) {
-    tl.add(check, { strokeDashoffset: [CHECK_LEN, 0], duration: A.checkDur }, A.check);
-  }
-  if (glow) {
-    tl.add(glow, { opacity: [0, 1, 0], scale: [0.7, 1.32], duration: A.glowDur, ease: 'inOutSine' }, A.glow);
-  }
-  if (receipt) {
-    tl.add(receipt, { opacity: [0, 1], translateX: [-14, 0], duration: A.receiptDur }, A.receipt);
+    tl.add(core, { opacity: [0, 1], scale: [0.62, 1], duration: 900 }, 220);
   }
 
-  /* ── B · 报表生长 ───────────────────────────────────────── */
+  /* ── ② 绽放 2000 – 3400：三组弧依次描边，外圈长出 24 个方块 ── */
 
-  const bars = qa<HTMLElement>('[data-an="bar"]');
-  const barsWrap = q<HTMLElement>('[data-an="bars"]');
-  const vals = qa<HTMLElement>('[data-an="barval"]');
-  const dots = qa<HTMLElement>('[data-an="dot"]');
-  const axis = qa<HTMLElement>('[data-an="axis"]');
-  const peak = q<HTMLElement>('[data-an="peak"]');
-  const ping = q<HTMLElement>('[data-an="ping"]');
+  const arcs = qa<SVGCircleElement>('[data-an="arc"]');
+  const squares = qa<SVGRectElement>('[data-an="sq"]');
 
-  if (bars.length) {
-    tl.add(bars, { scaleY: [0, 1], opacity: [0, 1], duration: B.barsDur, delay: stagger(S) }, B.barsStart);
-  }
-  if (vals.length) {
-    tl.add(vals, { opacity: [0, 1], translateY: [7, 0], duration: B.valDur, delay: stagger(S) }, B.valStart);
-  }
-
-  /* 折线：用一个裁剪矩形从左往右拉开，长度按 0–100 的视框算 */
-  if (clipRect) {
+  if (arcs.length) {
     tl.add(
-      reveal,
+      arcs,
       {
-        w: [
-          { to: 0, duration: B.lineStart },
-          { to: 101, duration: B.lineDur },
-        ],
-        ease: 'inOutSine',
-        onUpdate: paint,
+        strokeDashoffset: (el: unknown) => {
+          const node = el as SVGCircleElement;
+          const r = Number(node.getAttribute('r') ?? 0);
+          const sweep = Number(node.dataset.sweep ?? 1);
+          return [circumference(r) * sweep, 0];
+        },
+        duration: 1320,
+        delay: stagger(290),
       },
-      0,
+      2000,
+    );
+  }
+  if (squares.length) {
+    tl.add(squares, { scale: [0, 1], opacity: [0, 1], duration: 620, delay: stagger(26, { from: 'center' }) }, 2480);
+  }
+
+  /* ── ③ 旋转 3400 – 7200：线性对转，角度是时间的函数 ── */
+
+  const rots = qa<SVGGElement>('[data-an="rot"]');
+  const tickring = q<SVGGElement>('[data-an="tickring"]');
+  const sqring = q<SVGGElement>('[data-an="sqring"]');
+
+  if (rots.length) {
+    tl.add(rots, { rotate: (_el: unknown, i = 0) => [0, ARC_SPIN[i] ?? 0], duration: 3800, ease: 'linear' }, 3400);
+  }
+  if (tickring) {
+    tl.add(tickring, { rotate: [0, -7], duration: 3800, ease: 'linear' }, 3400);
+  }
+  if (sqring) {
+    tl.add(sqring, { rotate: [0, 13], duration: 3800, ease: 'linear' }, 3400);
+  }
+
+  /* ── ④ 涟漪 5200 – 6500：正弦波穿过，同心圆被压成同心的椭圆，卫星绕行一圈 ── */
+
+  const rips = qa<SVGGElement>('[data-an="rip"]');
+  const sats = q<SVGGElement>('[data-an="sats"]');
+  const satDots = qa<SVGCircleElement>('[data-an="sat"]');
+  const wave = q<SVGPathElement>('[data-an="wave"]');
+  const pulses = qa<SVGCircleElement>('[data-an="pulse"]');
+  const rip = RIPPLES[cfg.ripple] ?? RIPPLES[1];
+
+  if (pulses.length) {
+    tl.add(
+      pulses,
+      { scale: [0.19, 1], opacity: [0, 0.62, 0], duration: 1180, delay: stagger(340), ease: 'outQuad' },
+      5220,
     );
   }
 
-  if (dots.length) {
-    tl.add(dots, { opacity: [0, 1], scale: [0.2, 1], duration: D * 0.12, delay: stagger(B.dotStagger) }, B.dotStart);
+  if (rip.a > 0 && rips.length) {
+    tl.add(
+      rips,
+      {
+        scaleY: [1, 1 + rip.a, 1 - rip.a * 0.55, 1 + rip.a * 0.32, 1],
+        duration: 1300,
+        delay: stagger(95),
+        ease: 'inOutSine',
+      },
+      5200,
+    );
+    if (wave) {
+      tl.add(wave, { opacity: [0, rip.w, 0], translateX: [-150, 150], duration: 1300, ease: 'inOutSine' }, 5200);
+    }
   }
-  if (axis.length) {
-    tl.add(axis, { opacity: [0, 1], duration: B.axisDur, delay: stagger(11) }, B.axis);
+  if (sats) {
+    tl.add(sats, { rotate: [0, 360], duration: 1300, ease: 'linear' }, 5200);
   }
-  if (ping) {
-    tl.add(ping, { opacity: [0, 0.85, 0], scale: [0.45, 2.3], duration: D * 0.18, ease: 'outQuad' }, B.peak);
-  }
-  if (peak) {
-    tl.add(peak, { opacity: [0, 1], translateY: [6, 0], duration: B.peakDur }, B.peak);
-  }
-  if (barsWrap) {
-    tl.add(barsWrap, { scaleY: [1, 0.992, 1], duration: B.breatheDur, ease: 'inOutSine' }, B.breathe);
+  if (satDots.length) {
+    tl.add(satDots, { opacity: [0, 0.95, 0], duration: 1300, delay: stagger(20, { from: 'center' }) }, 5200);
   }
 
-  return { tl, paint };
+  /* ── ⑤ 收束 6500 – 7200：整体塌向中心，只留一点与一行字 ── */
+
+  const world = q<SVGGElement>('[data-an="world"]');
+  const seed = q<SVGCircleElement>('[data-an="seed"]');
+  const seedring = q<SVGCircleElement>('[data-an="seedring"]');
+  const finalEl = q<HTMLElement>('[data-an="final"]');
+
+  if (world) {
+    tl.add(world, { scale: [1, 0.14], opacity: [1, 0.07], duration: 700, ease: 'inOutQuart' }, 6500);
+  }
+  if (seedring) {
+    tl.add(seedring, { opacity: [0, 0.6], scale: [2.2, 1], duration: 460 }, 6740);
+  }
+  if (seed) {
+    tl.add(seed, { opacity: [0, 1], scale: [0.2, 1], duration: 400 }, 6800);
+  }
+  if (finalEl) {
+    tl.add(finalEl, { opacity: [0, 1], translateY: [10, 0], duration: 340 }, 6860);
+  }
+
+  return tl;
 }
 
 /* ────────────────────────────────────────────────────────────
@@ -255,24 +204,22 @@ export function AnimePage() {
   const stageRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
+  const phaseEls = useRef<(HTMLLIElement | null)[]>([]);
+  const lastPhase = useRef(-1);
   const tlRef = useRef<Timeline | null>(null);
-  const paintRef = useRef<() => void>(() => {});
   const ratioRef = useRef(0);
   const scrubRef = useRef(false);
 
   const [reduced, setReduced] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
-  const [dur, setDur] = useState(1200);
-  const [stag, setStag] = useState(60);
   const [ease, setEase] = useState<EaseKey>('outExpo');
+  const [ticks, setTicks] = useState<number>(72);
+  const [ripple, setRipple] = useState<number>(1);
+  const [speed, setSpeed] = useState<number>(1);
   const [playing, setPlaying] = useState(!reduced);
-  const [showGrid, setShowGrid] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
 
   const playingRef = useRef(!reduced);
-
-  const P = useMemo(() => plan(dur, stag), [dur, stag]);
 
   const syncHead = useCallback((tl: Timeline) => {
     const total = Number(tl.duration) || 1;
@@ -281,6 +228,14 @@ export function AnimePage() {
     ratioRef.current = r;
     if (headRef.current) headRef.current.style.left = `${(r * 100).toFixed(3)}%`;
     if (timeRef.current) timeRef.current.textContent = (cur / 1000).toFixed(2);
+
+    const idx = phaseAt(cur);
+    if (idx !== lastPhase.current) {
+      lastPhase.current = idx;
+      phaseEls.current.forEach((el, k) => {
+        if (el) el.dataset.on = k === idx ? 'true' : 'false';
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -296,7 +251,7 @@ export function AnimePage() {
     const root = stageRef.current;
     if (!root) return;
 
-    const { tl, paint } = buildTimeline(root, { dur, stag, ease }, {
+    const tl = buildTimeline(root, { ease, ticks, ripple, speed }, {
       onHead: syncHead,
       onDone: (self) => {
         ratioRef.current = 1;
@@ -306,7 +261,6 @@ export function AnimePage() {
       },
     });
     tlRef.current = tl;
-    paintRef.current = paint;
 
     const total = Number(tl.duration) || 1;
 
@@ -315,12 +269,10 @@ export function AnimePage() {
       tl.pause();
       tl.seek(total);
       syncHead(tl);
-      paint();
     } else {
       tl.pause();
       tl.seek(Math.min(1, Math.max(0, ratioRef.current)) * total);
       syncHead(tl);
-      paint();
       if (playingRef.current) tl.play();
     }
 
@@ -328,7 +280,7 @@ export function AnimePage() {
       tl.revert();
       if (tlRef.current === tl) tlRef.current = null;
     };
-  }, [dur, stag, ease, reduced, syncHead]);
+  }, [ease, ticks, ripple, speed, reduced, syncHead]);
 
   const play = useCallback(() => {
     const tl = tlRef.current;
@@ -378,49 +330,71 @@ export function AnimePage() {
       playingRef.current = false;
       setPlaying(false);
       syncHead(tl);
-      paintRef.current();
     },
     [syncHead],
   );
 
-  const segsA = [
-    { k: 'A · 环', s: 0, e: P.a.ringDur + stag * 2 },
-    { k: '进度', s: P.a.progStart, e: P.a.progStart + P.a.progDur },
-    { k: '收束', s: P.a.collapse, e: P.a.check + P.a.checkDur },
-    { k: '回执', s: P.a.receipt, e: P.a.receipt + P.a.receiptDur },
-  ];
-  const segsB = [
-    { k: 'B · 柱', s: P.b.barsStart, e: P.b.barEnd },
-    { k: '折线', s: P.b.lineStart, e: P.b.lineStart + P.b.lineDur },
-    { k: '刻度', s: P.b.axis, e: P.b.axis + P.b.axisDur },
-    { k: '峰值', s: P.b.peak, e: P.b.peakEnd },
-    { k: '呼吸', s: P.b.breathe, e: P.b.breathe + P.b.breatheDur },
-  ];
-
-  const pct = (v: number) => `${((v / P.total) * 100).toFixed(3)}%`;
+  const pct = (v: number) => `${((v / TOTAL) * 100).toFixed(3)}%`;
 
   return (
     <ExhibitFrame
       index="03"
       title="动作编排"
       latin="Anime.js"
-      lead="两个界面里最常见的动效：一次提交成功，一张报表出场。参数随便改，播放头随便拖。"
+      lead="一座 7.2 秒的罗盘：刻度归位、弧线绽放、三组对转、波峰穿过、收束成一点。"
       meta={[
-        { k: '演示', v: '2' },
-        { k: '时间轴', v: '可拖拽' },
-        { k: '引擎', v: 'Anime.js 4' },
+        { k: '刻度', v: String(ticks) },
+        { k: '段落', v: '5' },
+        { k: '时长', v: `${(TOTAL / 1000).toFixed(1)}s` },
       ]}
       split={
         <>
-          <b>参数化的界面动效</b>同一条时间轴装着两个演示，改参数就是重建它。
+          <b>一件作品，不是两块演示</b>五段共用一条时间轴，参数一改就重建它。
         </>
       }
       stage={
-        <div className="ax" ref={stageRef} data-grid={showGrid ? 'on' : 'off'} data-labels={showLabels ? 'on' : 'off'}>
-          <div className="ax-split">
-            <AnimeSettle />
-            <div className="ax-div" />
-            <AnimeChart />
+        <div className="ax" ref={stageRef}>
+          <div className="ax-main">
+            <div className="ax-field">
+              <div className="ax-hud" aria-hidden>
+                <span>
+                  刻度 <b>{ticks}</b>
+                </span>
+                <span>
+                  涟漪 <b>{RIPPLES[ripple].k}</b>
+                </span>
+                <span>
+                  缓动 <b>{ease}</b>
+                </span>
+              </div>
+
+              <div className="ax-mark">
+                <AnimeMandala ticks={ticks} />
+                <div className="ax-final" data-an="final">
+                  <span className="ax-final__inf">∞</span>
+                  <span className="ax-final__t">一次呼吸 {(TOTAL / 1000).toFixed(1)} 秒</span>
+                </div>
+              </div>
+            </div>
+
+            <aside className="ax-side">
+              <span className="ax-side__k">段落 / PHASE</span>
+              <ol className="ax-phases">
+                {SEG.map((s, i) => (
+                  <li
+                    key={s.k}
+                    data-on={i === 0 ? 'true' : 'false'}
+                    ref={(el) => {
+                      phaseEls.current[i] = el;
+                    }}
+                  >
+                    <em>{String(i + 1).padStart(2, '0')}</em>
+                    <span>{s.k}</span>
+                    <i>{s.latin}</i>
+                  </li>
+                ))}
+              </ol>
+            </aside>
           </div>
 
           <div className="ax-console">
@@ -453,26 +427,17 @@ export function AnimePage() {
                 <span className="ax-clock">
                   <b ref={timeRef}>0.00</b>
                   <i>/</i>
-                  <span>{(P.total / 1000).toFixed(2)} s</span>
+                  <span>{(TOTAL / 1000).toFixed(2)} s</span>
                 </span>
               </div>
 
               <span className="ax-sep" />
 
               <div className="ax-grp">
-                <span className="ax-grp__k">时长·ms</span>
-                {DURS.map((d) => (
-                  <button key={d} className="ax-chip" data-on={d === dur} onClick={() => setDur(d)}>
-                    {d}
-                  </button>
-                ))}
-              </div>
-
-              <div className="ax-grp">
-                <span className="ax-grp__k">交错</span>
-                {STAGS.map((s) => (
-                  <button key={s} className="ax-chip" data-on={s === stag} onClick={() => setStag(s)}>
-                    {s}
+                <span className="ax-grp__k">速度</span>
+                {SPEEDS.map((s) => (
+                  <button key={s} className="ax-chip" data-on={s === speed} onClick={() => setSpeed(s)}>
+                    {s}×
                   </button>
                 ))}
               </div>
@@ -480,37 +445,28 @@ export function AnimePage() {
               <div className="ax-grp">
                 <span className="ax-grp__k">缓动</span>
                 {EASES.map((e) => (
-                  <button
-                    key={e.k}
-                    className="ax-chip"
-                    data-on={e.k === ease}
-                    onClick={() => setEase(e.k)}
-                    title={`ease: ${e.k}`}
-                  >
+                  <button key={e.k} className="ax-chip" data-on={e.k === ease} onClick={() => setEase(e.k)} title={e.k}>
                     {e.label}
                   </button>
                 ))}
               </div>
 
-              <span className="ax-sep" />
+              <div className="ax-grp">
+                <span className="ax-grp__k">刻度</span>
+                {TICKS.map((t) => (
+                  <button key={t} className="ax-chip" data-on={t === ticks} onClick={() => setTicks(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
 
               <div className="ax-grp">
-                <button
-                  className="ax-chip ax-chip--switch"
-                  data-on={showGrid}
-                  onClick={() => setShowGrid((v) => !v)}
-                  aria-pressed={showGrid}
-                >
-                  网格
-                </button>
-                <button
-                  className="ax-chip ax-chip--switch"
-                  data-on={showLabels}
-                  onClick={() => setShowLabels((v) => !v)}
-                  aria-pressed={showLabels}
-                >
-                  数值
-                </button>
+                <span className="ax-grp__k">涟漪</span>
+                {RIPPLES.map((r, i) => (
+                  <button key={r.k} className="ax-chip" data-on={i === ripple} onClick={() => setRipple(i)}>
+                    {r.k}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -536,23 +492,15 @@ export function AnimePage() {
                 <div className="ax-ticks" aria-hidden>
                   {[0, 1, 2, 3, 4].map((i) => (
                     <span key={i} style={{ left: `${i * 25}%` }}>
-                      {((P.total * i) / 4 / 1000).toFixed(2)}
+                      {((TOTAL * i) / 4 / 1000).toFixed(2)}
                     </span>
                   ))}
                 </div>
 
                 <div className="ax-lane" aria-hidden>
-                  {segsA.map((sg) => (
-                    <span className="ax-seg" key={sg.k} style={{ left: pct(sg.s), width: pct(sg.e - sg.s) }}>
-                      <em>{sg.k}</em>
-                    </span>
-                  ))}
-                </div>
-
-                <div className="ax-lane" aria-hidden>
-                  {segsB.map((sg) => (
-                    <span className="ax-seg" key={sg.k} style={{ left: pct(sg.s), width: pct(sg.e - sg.s) }}>
-                      <em>{sg.k}</em>
+                  {SEG.map((s) => (
+                    <span className="ax-seg" key={s.k} style={{ left: pct(s.s), width: pct(s.e - s.s) }}>
+                      <em>{s.k}</em>
                     </span>
                   ))}
                 </div>
@@ -568,23 +516,23 @@ export function AnimePage() {
       notes={[
         {
           k: 'STAGGER',
-          t: '交错决定阅读顺序',
-          d: '20 / 60 / 120ms 改的不是快慢，而是眼睛先看见环，还是先看见柱子。',
+          t: '刻度是一阵风',
+          d: '72 根刻度共用一个 stagger，每根的角度、半径、长度各带一点噪声，收拢时才像校准。',
         },
         {
-          k: 'TIMELINE',
-          t: '一条轴，两个演示',
-          d: 'A 与 B 挂在同一条轴的不同时间点；换参数是重建这条轴，不是重播。',
+          k: 'LINEAR',
+          t: '旋转必须是线性的',
+          d: '三组弧用 linear 对转，角度只跟时间走；拖到 4.1 秒，看到的就是 4.1 秒该有的角度。',
         },
         {
-          k: 'SEEK',
-          t: '拖到哪就是哪一帧',
-          d: 'seek 把每个属性重算一遍，不依赖录好的中间帧，往回拖也不会花。',
+          k: 'RIPPLE',
+          t: '波峰做成椭圆',
+          d: '正弦波扫过的同时给弧组一个 scaleY 关键帧，同心圆被压成同心的椭圆——涟漪是这样被看见的。',
         },
         {
           k: 'MOTION',
           t: '减弱动态就停终态',
-          d: '系统开启 reduced-motion 时直接停在最后一帧：信息都在，只是不跑动画。',
+          d: 'reduced-motion 下不自动播放，直接停在收束后那一点与一行字上。',
         },
       ]}
     />

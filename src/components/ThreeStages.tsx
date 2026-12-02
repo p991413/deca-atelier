@@ -203,75 +203,114 @@ export function WaveStage({ speed, amp }: { speed: number; amp: number }) {
   return <div ref={host} className="th-canvas" />;
 }
 
-/* ── 2. 棱镜隧道 ───────────────────────────────────────────── */
+/* ── 2. 时光隧道：圆柱体内的光斑向纵深流动 ───────────────── */
 
-const tunnelFrag = /* glsl */ `
+const TUNNEL_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vPos;
+  void main() {
+    vUv = uv;
+    vPos = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const TUNNEL_FRAG = /* glsl */ `
   precision highp float;
   uniform float uTime;
-  uniform vec2 uRes;
+  uniform float uSpeed;
+  uniform float uDir;       // +1 迎面来，-1 往远处去
   uniform vec2 uPointer;
-  uniform float uChroma;
+  uniform vec2 uRes;
+  varying vec2 vUv;
+  varying vec3 vPos;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-  }
-
-  float field(vec2 p, float t) {
-    float r = length(p) + 0.0001;
-    float a = atan(p.y, p.x);
-    float ridges = sin(a * 11.0 + 3.2 * sin(r * 4.2 - t * 0.8) + t * 0.4);
-    float rings = sin(r * 15.0 - t * 1.5 + ridges * 1.15);
-    return 0.5 + 0.5 * rings;
-  }
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
   void main() {
-    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
-    vec2 p = uv;
-    p += uPointer * 0.22;
-    float t = uTime;
+    float aspect = uRes.x / max(uRes.y, 1.0);
+    // 圆周方向 56 格，纵向 30 段；pointer 的横向位置让整条隧道轻微扭转
+    float u = vUv.x * 56.0 + uPointer.x * 0.9;
+    float v = vUv.y * 30.0 - uTime * uSpeed * 7.0 * uDir;
 
-    float core = smoothstep(0.04, 0.0, length(p));
-    float v0 = field(p * 1.0, t);
-    float v1 = field(p * 1.0 + vec2(0.006, 0.0) * uChroma, t);
-    float v2 = field(p * 1.0 - vec2(0.006, 0.0) * uChroma, t);
+    vec2 cell = vec2(fract(u), fract(v));
+    vec2 id = floor(vec2(u, v));
+    float rnd = hash(id);
 
-    vec3 col = vec3(
-      v1 * 0.42 + 0.03,
-      v0 * 0.58 + 0.06,
-      v2 * 1.05 + 0.14
-    );
-    // sharpen the petals, then let the centre bloom
-    col = pow(col, vec3(1.35, 1.3, 1.15));
-    col *= 0.4 + 0.9 * smoothstep(1.05, 0.02, length(uv));
-    col += core * vec3(0.9, 0.96, 1.0) * 2.2;
-    col += (hash(gl_FragCoord.xy + t) - 0.5) * 0.02;
+    // 每格里一颗光斑，大小随机；沿纵向拉长一点，像在流
+    vec2 d = cell - 0.5;
+    d.y *= 0.55;
+    float spot = smoothstep(0.34, 0.02, length(d)) * step(0.35, rnd);
+
+    // 亮度随距离衰减（远端收进黑里）
+    float depth = vUv.y;
+    float fade = smoothstep(0.0, 0.18, depth) * (1.0 - smoothstep(0.62, 1.0, depth));
+
+    // 隧道的肋：每隔一段一圈细环 + 纵向导轨，给圆柱真实的结构感
+    float rib = smoothstep(0.972, 1.0, abs(sin(vUv.y * 64.0))) * 0.22;
+    float rail = smoothstep(0.988, 1.0, abs(sin(vUv.x * 6.2831853 * 6.0))) * 0.16;
+    // 近处边缘压暗，让内壁有弧度
+    float vign = smoothstep(1.0, 0.35, length(gl_FragCoord.xy / uRes - 0.5) * 1.35);
+
+    vec3 cold = vec3(0.42, 0.80, 1.0);
+    vec3 warm = vec3(1.0, 0.82, 0.62);
+    vec3 tint = mix(cold, warm, rnd * 0.55);
+
+    vec3 col = tint * spot * 1.5 + vec3(0.55, 0.80, 1.0) * (rib + rail);
+    col += vec3(0.05, 0.15, 0.26) * (0.35 + 0.65 * (1.0 - depth));  // 内壁底色
+    col *= fade * (0.35 + 0.65 * vign);
+
+    // 中心一点远光
+    vec2 c = gl_FragCoord.xy / uRes - 0.5;
+    col += vec3(0.62, 0.86, 1.0) * exp(-dot(c * vec2(aspect, 1.0), c * vec2(aspect, 1.0)) * 42.0) * 0.42;
+
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-export function TunnelStage({ chroma }: { chroma: number }) {
-  const params = useRef({ chroma });
-  params.current = { chroma };
+export function TunnelStage({ speed }: { speed: number }) {
+  const params = useRef({ speed });
+  params.current = { speed };
 
   const host = useStage((el) => {
-    const renderer = baseRenderer(el, 1.3);
+    const renderer = baseRenderer(el, 1.4);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+
     const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const camera = new THREE.PerspectiveCamera(58, el.clientWidth / el.clientHeight, 0.1, 200);
+    camera.position.set(0, 0, 0);
+
     const uniforms = {
       uTime: { value: 0 },
-      uRes: { value: new THREE.Vector2(el.clientWidth, el.clientHeight) },
+      uSpeed: { value: 1 },
+      uDir: { value: 1 },
       uPointer: { value: new THREE.Vector2(0, 0) },
-      uChroma: { value: 1 },
+      uRes: { value: new THREE.Vector2(el.clientWidth, el.clientHeight) },
     };
-    const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: tunnelFrag });
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
-    scene.add(quad);
 
+    const geo = new THREE.CylinderGeometry(2.3, 2.3, 70, 64, 1, true);
+    geo.rotateX(Math.PI / 2); // 轴沿 z；uv.y 沿长度
+    const mat = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: TUNNEL_VERT,
+      fragmentShader: TUNNEL_FRAG,
+      side: THREE.BackSide,
+    });
+    const tunnel = new THREE.Mesh(geo, mat);
+    tunnel.position.z = -33; // 从相机身后一点点开始，一直伸到 -68
+    scene.add(tunnel);
+
+    // 指针：横向扭转 + 纵向决定流向
     const ptr = new THREE.Vector2(0, 0);
     const target = new THREE.Vector2(0, 0);
+    let dirSmooth = 1;
     const onMove = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
-      target.set(((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.5) * 2);
+      target.set(
+        Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2)),
+        Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2)),
+      );
     };
     window.addEventListener('pointermove', onMove, { passive: true });
 
@@ -284,10 +323,24 @@ export function TunnelStage({ chroma }: { chroma: number }) {
     const render = () => {
       raf = requestAnimationFrame(render);
       if (!visible) return;
+
+      const t = clock.getElapsedTime();
       ptr.lerp(target, 0.05);
-      uniforms.uTime.value = clock.getElapsedTime();
+
+      // 纵向位置决定流向：上 → 迎面来，下 → 往远处去
+      const wantDir = -ptr.y >= 0 ? 1 : -1;
+      dirSmooth += (wantDir - dirSmooth) * 0.06;
+
+      uniforms.uTime.value = t;
+      uniforms.uSpeed.value += (params.current.speed - uniforms.uSpeed.value) * 0.08;
+      uniforms.uDir.value = dirSmooth;
       uniforms.uPointer.value.copy(ptr);
-      uniforms.uChroma.value += (params.current.chroma - uniforms.uChroma.value) * 0.1;
+
+      // 横向位置让隧道轻轻扭转，像在转向
+      tunnel.rotation.z = ptr.x * 0.18;
+      camera.rotation.y = -ptr.x * 0.1;
+      camera.rotation.x = ptr.y * 0.06;
+
       renderer.render(scene, camera);
     };
     render();
@@ -296,6 +349,8 @@ export function TunnelStage({ chroma }: { chroma: number }) {
       if (!el.clientWidth) return;
       renderer.setSize(el.clientWidth, el.clientHeight);
       uniforms.uRes.value.set(el.clientWidth, el.clientHeight);
+      camera.aspect = el.clientWidth / el.clientHeight;
+      camera.updateProjectionMatrix();
     });
     ro.observe(el);
 
@@ -304,7 +359,9 @@ export function TunnelStage({ chroma }: { chroma: number }) {
       io.disconnect();
       ro.disconnect();
       window.removeEventListener('pointermove', onMove);
-      quad.geometry.dispose(); mat.dispose(); renderer.dispose();
+      geo.dispose();
+      mat.dispose();
+      renderer.dispose();
     };
   }, []);
 

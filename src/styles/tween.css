@@ -1,4 +1,7 @@
-/* tween.js exhibit — curve lab + lanes + layout morph */
+/* ─────────────────────────────────────────────────────────────
+   tween.js exhibit — 曲线实验台 / 九条彗星轨道 / 布局过渡
+   三个面板同一结构：面板头（标题 + 当前值）→ 内容 → 底部控制条
+   ───────────────────────────────────────────────────────────── */
 
 .tw-stage {
   position: absolute;
@@ -8,14 +11,20 @@
   gap: 1px;
   background: rgba(255, 255, 255, 0.08);
 }
+
 .tw-panel {
   position: relative;
   background: #000;
-  padding: 1rem 1.15rem 1.1rem;
+  padding: 0.95rem 1.15rem 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
+
+/* ── 面板头 ───────────────────────────────────────────────── */
+
 .tw-head {
   display: flex;
   align-items: baseline;
@@ -25,69 +34,339 @@
   font-size: 0.62rem;
   letter-spacing: 0.05em;
   color: var(--text-3);
-  padding-bottom: 0.7rem;
+  padding-bottom: 0.6rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.7rem;
+  flex: 0 0 auto;
 }
-.tw-head__v { color: #d8ff5c; }
+.tw-head__v {
+  color: #d8ff5c;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
-.tw-curve { width: 100%; height: auto; max-height: 100%; }
-.tw-grid-line { stroke: rgba(255, 255, 255, 0.07); stroke-width: 0.7; }
-.tw-linear { stroke: rgba(255, 255, 255, 0.18); stroke-width: 0.8; stroke-dasharray: 3 4; }
-.tw-path { fill: none; stroke: #d8ff5c; stroke-width: 1.8; stroke-linecap: round; }
-.tw-dot { fill: #d8ff5c; }
-.tw-dot-halo { fill: rgba(216, 255, 92, 0.14); stroke: rgba(216, 255, 92, 0.4); stroke-width: 0.7; }
-.tw-axis { fill: rgba(255, 255, 255, 0.3); font-size: 9px; font-family: var(--font-mono); }
-.tw-note {
+/* ── 底部控制条（三块完全同构）────────────────────────────── */
+
+.tw-ctl {
+  flex: 0 0 auto;
   margin-top: auto;
-  padding-top: 0.8rem;
-  font-size: 0.68rem;
-  color: var(--text-3);
+  margin-inline: -1.15rem;
+  padding-inline: 1.15rem;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.012);
+}
+.tw-ctl__mid {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  padding-block: 1px;
+}
+.tw-ctl__mid::-webkit-scrollbar { display: none; }
+
+.tw-ctl__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.tw-ctl__k {
   font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+  line-height: 1;
+}
+.tw-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.tw-seg__b {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  padding: 3px 6px;
+  border-radius: 2px;
+  color: var(--text-3);
+  white-space: nowrap;
+  transition: color 160ms, background 160ms;
+}
+.tw-seg__b:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.tw-seg__b[data-on='true'] { color: #06070a; background: #d8ff5c; }
+
+.tw-ctl__v {
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  color: var(--text-2);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+.tw-ctl__v i { font-style: normal; color: var(--text-3); }
+
+.tw-ctl__sep {
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 255, 255, 0.13);
+  flex: 0 0 auto;
 }
 
-.tw-lane-list { display: flex; flex-direction: column; gap: 0.32rem; flex: 1; justify-content: center; }
-.tw-lane {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+.tw-ctl__go {
+  flex: 0 0 auto;
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  height: 34px;
+  gap: 6px;
+  height: 23px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  transition: color 180ms, background 180ms, border-color 180ms;
 }
-.tw-lane__k {
-  font-size: 0.64rem;
+.tw-ctl__go i {
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+}
+.tw-ctl__go:hover {
+  color: #06070a;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: transparent;
+}
+
+/* ── 01 曲线实验台 ────────────────────────────────────────── */
+
+.tw-figure {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.tw-curve {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow: visible;
+}
+.tw-grid { stroke: rgba(255, 255, 255, 0.055); stroke-width: 0.7; }
+.tw-tick { stroke: rgba(255, 255, 255, 0.17); stroke-width: 0.7; }
+.tw-ref { stroke: rgba(255, 255, 255, 0.2); stroke-width: 0.8; stroke-dasharray: 2 5; }
+.tw-path {
+  fill: none;
+  stroke: #d8ff5c;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tw-path--soft {
+  stroke-width: 3;
+  opacity: 0.42;
+}
+.tw-guide {
+  stroke: rgba(216, 255, 92, 0.2);
+  stroke-width: 0.6;
+  stroke-dasharray: 2 3;
+}
+.tw-runner__core { fill: #f3ffcf; }
+.tw-runner__ring {
+  fill: none;
+  stroke: rgba(216, 255, 92, 0.45);
+  stroke-width: 0.8;
+}
+.tw-ghost__core { fill: #d8ff5c; opacity: 0.55; }
+.tw-ghost { opacity: 0.8; }
+.tw-axis {
+  fill: rgba(255, 255, 255, 0.32);
+  font-size: 8.5px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.tw-axis--k { fill: rgba(255, 255, 255, 0.5); }
+
+.tw-figure__cap {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.03em;
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
+
+/* ── 02 九条彗星轨道 ─────────────────────────────────────── */
+
+.tw-lane-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.2rem 0 0.55rem;
+}
+.tw-lane {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 24px;
+}
+.tw-lane__k {
+  font-size: 0.63rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 240ms, letter-spacing 240ms;
+}
+.tw-lane[data-fast='true'] .tw-lane__k {
+  color: #d8ff5c;
+  letter-spacing: 0.02em;
+}
+
 .tw-track {
   position: relative;
-  display: block;
-  height: 22px;
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
-  border-right: 1px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+  height: 26px;
+  min-width: 0;
 }
-.tw-track__inner { position: absolute; inset: 0; }
-.tw-box {
+.tw-track__rail {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  background: #fff;
-  border-radius: 1px;
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 240ms, box-shadow 240ms;
+}
+.tw-lane[data-fast='true'] .tw-track__rail {
+  background: rgba(216, 255, 92, 0.3);
+  box-shadow: 0 0 8px rgba(216, 255, 92, 0.12);
+}
+/* 起点（右端）与终点静止标记（左端） */
+.tw-track__origin {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 1px;
+  height: 8px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.22);
+}
+.tw-track__mark {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.045);
+  transition: background 240ms, box-shadow 240ms;
+}
+.tw-lane[data-fast='true'] .tw-track__mark {
+  background: #d8ff5c;
+  box-shadow: 0 0 0 3px rgba(216, 255, 92, 0.1);
+}
+
+.tw-comet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 100%;
   will-change: transform;
 }
+.tw-comet__body {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(216, 255, 92, 0.26), rgba(216, 255, 92, 0) 68%);
+}
+.tw-comet__head {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #f1ffcb;
+  box-shadow: 0 0 6px rgba(216, 255, 92, 0.7), 0 0 14px rgba(216, 255, 92, 0.24);
+  transition: box-shadow 240ms;
+}
+.tw-lane[data-fast='true'] .tw-comet__head {
+  box-shadow: 0 0 8px rgba(216, 255, 92, 0.95), 0 0 22px rgba(216, 255, 92, 0.42);
+}
+.tw-comet__trail {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  border-radius: 50%;
+  background: #d8ff5c;
+  will-change: transform;
+}
+.tw-trail-1 { width: 4.4px; height: 4.4px; opacity: 0.5; }
+.tw-trail-2 { width: 3.8px; height: 3.8px; opacity: 0.37; }
+.tw-trail-3 { width: 3.1px; height: 3.1px; opacity: 0.26; }
+.tw-trail-4 { width: 2.4px; height: 2.4px; opacity: 0.17; }
+.tw-trail-5 { width: 1.8px; height: 1.8px; opacity: 0.1; }
+.tw-trail-6 { width: 1.2px; height: 1.2px; opacity: 0.055; }
+
+/* ── 03 布局过渡 ─────────────────────────────────────────── */
 
 .tw-morph { min-height: 0; }
 .tw-cards {
   position: relative;
-  flex: 1;
-  min-height: 200px;
-  margin-bottom: 0.8rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0.15rem 0 0.55rem;
 }
+.tw-cards__edge {
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(216, 255, 92, 0.22);
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  animation-name: tw-breath;
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+@keyframes tw-breath {
+  0% { opacity: 0; box-shadow: inset 0 0 0 0 rgba(216, 255, 92, 0); }
+  18% { opacity: 1; box-shadow: inset 0 0 26px 0 rgba(216, 255, 92, 0.06); }
+  60% { opacity: 0.34; }
+  100% { opacity: 0; box-shadow: inset 0 0 0 0 rgba(216, 255, 92, 0); }
+}
+
 .tw-card {
   position: absolute;
   top: 0;
@@ -102,35 +381,66 @@
   overflow: hidden;
   will-change: transform, width, height;
 }
-.tw-card__n { font-size: 0.62rem; color: var(--text-3); white-space: nowrap; }
+.tw-card__n {
+  font-size: 0.62rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .tw-card__v {
   font-family: var(--font-mono);
   font-size: 1.15rem;
   color: var(--text);
   letter-spacing: -0.02em;
   margin-top: 0.25rem;
+  line-height: 1.05;
+  will-change: opacity, transform;
 }
-.tw-card__bar { display: block; height: 2px; background: rgba(255, 255, 255, 0.1); margin-top: 0.5rem; }
+.tw-card__num { display: block; }
+.tw-card__bar {
+  display: block;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  margin-top: 0.5rem;
+}
 .tw-card__bar i { display: block; height: 100%; background: #d8ff5c; opacity: 0.8; }
 
-.tw-modes { display: flex; gap: 0.3rem; }
-.tw-mode {
-  font-size: 0.68rem;
-  color: var(--text-3);
-  padding: 0.2rem 0.55rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 3px;
-  transition: color 200ms, border-color 200ms, background 200ms;
-}
-.tw-mode:hover { color: var(--text); }
-.tw-mode[data-on='true'] { color: #06070a; background: #d8ff5c; border-color: #d8ff5c; }
+/* ── 响应式 ───────────────────────────────────────────────── */
 
 @media (max-width: 1180px) {
   .tw-stage { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .tw-plot { grid-column: 1; grid-row: 1; }
   .tw-lanes { grid-column: 2; grid-row: 1 / span 2; }
   .tw-morph { grid-column: 1; grid-row: 2; }
+  .tw-ctl__mid { gap: 8px; }
+  .tw-ctl__group { gap: 5px; }
+  .tw-seg__b { padding: 3px 4px; }
 }
+
+/* 三列的窄档（1181–1360）面板变窄，控制条收紧一档 */
+@media (min-width: 1181px) and (max-width: 1360px) {
+  .tw-ctl__mid { gap: 7px; }
+  .tw-ctl__group { gap: 4px; }
+  .tw-seg__b { padding: 3px 3px; }
+}
+
+@media (min-width: 1181px) and (max-width: 1219px) {
+  .tw-ctl__mid { gap: 6px; }
+  .tw-ctl__group { gap: 4px; }
+  .tw-seg__b { padding: 3px 2.5px; }
+}
+
+/* 两列时数值已由分段控件的选中项表达，腾出宽度给控件本身 */
+@media (max-width: 1020px) {
+  .tw-ctl__v { display: none; }
+}
+
+@media (max-width: 900px) {
+  .tw-lane { grid-template-columns: 80px minmax(0, 1fr); gap: 0.45rem; }
+  .tw-ctl__k { letter-spacing: 0.06em; }
+}
+
 @media (max-width: 780px) {
   .ex-stage:has(.tw-stage) { height: auto; min-height: 0; }
   .tw-stage {
@@ -138,46 +448,23 @@
     inset: auto;
     grid-template-columns: 1fr;
     grid-template-rows: none;
-    padding-bottom: 74px;
+    padding: 34px 0 74px;
     background: #000;
   }
-  .tw-plot, .tw-lanes, .tw-morph { grid-column: 1; grid-row: auto; }
-  .tw-plot { min-height: 380px; }
+  .tw-plot,
+  .tw-lanes,
+  .tw-morph { grid-column: 1; grid-row: auto; }
+  .tw-plot { min-height: 420px; }
+  .tw-lanes { min-height: 460px; }
+  .tw-morph { min-height: 400px; }
   .tw-cards { min-height: 200px; }
+  .tw-ctl__mid { gap: 8px; }
 }
-/* per-panel parameter strips */
-.tw-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 7px 0 9px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-cards__edge { animation: none; opacity: 0; }
+  .tw-comet__head,
+  .tw-lane__k,
+  .tw-track__rail,
+  .tw-track__mark { transition: none; }
 }
-.tw-ctrl__k {
-  font-family: var(--font-mono);
-  font-size: 0.56rem;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-  margin-right: 2px;
-}
-.tw-ctrl__k:not(:first-child) { margin-left: 8px; }
-.tw-chip {
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.04em;
-  color: var(--text-3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-  padding: 2px 6px;
-  transition: color 180ms, border-color 180ms, background 180ms;
-}
-.tw-chip:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.28); }
-.tw-chip[data-on='true'] {
-  color: #06070a;
-  background: #d8ff5c;
-  border-color: #d8ff5c;
-}
-.tw-chip--go { margin-left: auto; color: var(--text-2); }
-.tw-chip--go:hover { color: #06070a; background: rgba(255, 255, 255, 0.85); border-color: transparent; }

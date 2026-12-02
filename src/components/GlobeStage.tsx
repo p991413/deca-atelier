@@ -84,11 +84,113 @@ const CITIES: City[] = [
   { n: '墨尔本', lat: -37.81, lon: 144.96, w: 0.65 },
   { n: '奥克兰', lat: -36.85, lon: 174.76, w: 0.55 },
   { n: '珀斯', lat: -31.95, lon: 115.86, w: 0.5 },
+
+  // 中国
+  { n: '南京', lat: 32.06, lon: 118.8, w: 0.7 },
+  { n: '杭州', lat: 30.27, lon: 120.16, w: 0.7 },
+  { n: '武汉', lat: 30.59, lon: 114.3, w: 0.65 },
+  { n: '西安', lat: 34.34, lon: 108.94, w: 0.6 },
+  { n: '重庆', lat: 29.56, lon: 106.55, w: 0.65 },
+  { n: '天津', lat: 39.13, lon: 117.2, w: 0.6 },
+  { n: '苏州', lat: 31.3, lon: 120.62, w: 0.55 },
+  { n: '青岛', lat: 36.07, lon: 120.38, w: 0.55 },
+  { n: '长沙', lat: 28.23, lon: 112.94, w: 0.5 },
+  { n: '郑州', lat: 34.75, lon: 113.63, w: 0.5 },
+  { n: '沈阳', lat: 41.81, lon: 123.43, w: 0.5 },
+  { n: '厦门', lat: 24.48, lon: 118.09, w: 0.5 },
+  { n: '昆明', lat: 25.04, lon: 102.72, w: 0.45 },
+  { n: '乌鲁木齐', lat: 43.83, lon: 87.62, w: 0.4 },
+  { n: '拉萨', lat: 29.65, lon: 91.14, w: 0.35 },
+  // 亚洲其他
+  { n: '釜山', lat: 35.18, lon: 129.08, w: 0.55 },
+  { n: '名古屋', lat: 35.18, lon: 136.91, w: 0.6 },
+  { n: '福冈', lat: 33.59, lon: 130.4, w: 0.5 },
+  { n: '河内', lat: 21.03, lon: 105.85, w: 0.55 },
+  { n: '金边', lat: 11.56, lon: 104.92, w: 0.4 },
+  { n: '仰光', lat: 16.87, lon: 96.2, w: 0.4 },
+  { n: '达卡', lat: 23.81, lon: 90.41, w: 0.5 },
+  { n: '加德满都', lat: 27.72, lon: 85.32, w: 0.35 },
+  { n: '科伦坡', lat: 6.93, lon: 79.86, w: 0.45 },
+  { n: '卡拉奇', lat: 24.86, lon: 67.01, w: 0.5 },
+  { n: '拉合尔', lat: 31.55, lon: 74.34, w: 0.45 },
+  { n: '德黑兰', lat: 35.69, lon: 51.39, w: 0.6 },
+  { n: '巴格达', lat: 33.31, lon: 44.36, w: 0.5 },
+  { n: '科威特城', lat: 29.38, lon: 47.99, w: 0.45 },
+  { n: '马斯喀特', lat: 23.59, lon: 58.41, w: 0.4 },
+  { n: '安曼', lat: 31.95, lon: 35.93, w: 0.45 },
+  { n: '贝鲁特', lat: 33.89, lon: 35.5, w: 0.4 },
+  { n: '第比利斯', lat: 41.72, lon: 44.79, w: 0.35 },
+  { n: '巴库', lat: 40.41, lon: 49.87, w: 0.4 },
+  { n: '阿拉木图', lat: 43.24, lon: 76.89, w: 0.4 },
+  { n: '塔什干', lat: 41.3, lon: 69.24, w: 0.4 },
+  { n: '乌兰巴托', lat: 47.89, lon: 106.91, w: 0.3 },
+  // 欧洲
+  { n: '柏林', lat: 52.52, lon: 13.4, w: 0.8 },
+  { n: '慕尼黑', lat: 48.14, lon: 11.58, w: 0.65 },
+  { n: '汉堡', lat: 53.55, lon: 9.99, w: 0.55 },
+  { n: '布鲁塞尔', lat: 50.85, lon: 4.35, w: 0.6 },
+  { n: '维也纳', lat: 48.21, lon: 16.37, w: 0.55 },
+  { n: '布拉格', lat: 50.08, lon: 14.44, w: 0.5 },
+  { n: '布达佩斯', lat: 47.5, lon: 19.04, w: 0.45 },
+  { n: '哥本哈根', lat: 55.68, lon: 12.57, w: 0.5 },
+  { n: '奥斯陆', lat: 59.91, lon: 10.75, w: 0.45 },
+  { n: '赫尔辛基', lat: 60.17, lon: 24.94, w: 0.45 },
+  { n: '雅典', lat: 37.98, lon: 23.73, w: 0.5 },
+  { n: '罗马', lat: 41.9, lon: 12.5, w: 0.7 },
+  { n: '巴塞罗那', lat: 41.39, lon: 2.17, w: 0.6 },
+  { n: '波尔图', lat: 41.15, lon: -8.61, w: 0.4 },
+  { n: '基辅', lat: 50.45, lon: 30.52, w: 0.5 },
+  { n: '布加勒斯特', lat: 44.43, lon: 26.1, w: 0.4 },
+  { n: '索菲亚', lat: 42.7, lon: 23.32, w: 0.35 },
+  { n: '贝尔格莱德', lat: 44.79, lon: 20.45, w: 0.35 },
+  { n: '日内瓦', lat: 46.2, lon: 6.14, w: 0.45 },
+  { n: '雷克雅未克', lat: 64.15, lon: -21.94, w: 0.3 },
+  // 非洲
+  { n: '亚历山大', lat: 31.2, lon: 29.92, w: 0.5 },
+  { n: '突尼斯', lat: 36.81, lon: 10.18, w: 0.4 },
+  { n: '阿尔及尔', lat: 36.75, lon: 3.06, w: 0.4 },
+  { n: '达喀尔', lat: 14.72, lon: -17.47, w: 0.4 },
+  { n: '阿克拉', lat: 5.6, lon: -0.19, w: 0.4 },
+  { n: '阿比让', lat: 5.36, lon: -4.01, w: 0.35 },
+  { n: '金沙萨', lat: -4.44, lon: 15.27, w: 0.4 },
+  { n: '罗安达', lat: -8.84, lon: 13.23, w: 0.4 },
+  { n: '哈拉雷', lat: -17.83, lon: 31.05, w: 0.3 },
+  { n: '德班', lat: -29.86, lon: 31.02, w: 0.4 },
+  { n: '开普敦', lat: -33.92, lon: 18.42, w: 0.5 },
+  // 美洲
+  { n: '蒙特利尔', lat: 45.5, lon: -73.57, w: 0.55 },
+  { n: '卡尔加里', lat: 51.05, lon: -114.07, w: 0.4 },
+  { n: '丹佛', lat: 39.74, lon: -104.99, w: 0.5 },
+  { n: '菲尼克斯', lat: 33.45, lon: -112.07, w: 0.45 },
+  { n: '圣迭戈', lat: 32.72, lon: -117.16, w: 0.45 },
+  { n: '休斯顿', lat: 29.76, lon: -95.37, w: 0.6 },
+  { n: '亚特兰大', lat: 33.75, lon: -84.39, w: 0.6 },
+  { n: '奥兰多', lat: 28.54, lon: -81.38, w: 0.4 },
+  { n: '底特律', lat: 42.33, lon: -83.05, w: 0.4 },
+  { n: '费城', lat: 39.95, lon: -75.17, w: 0.45 },
+  { n: '拉斯维加斯', lat: 36.17, lon: -115.14, w: 0.45 },
+  { n: '波特兰', lat: 45.52, lon: -122.68, w: 0.4 },
+  { n: '瓜达拉哈拉', lat: 20.67, lon: -103.35, w: 0.4 },
+  { n: '蒙特雷', lat: 25.69, lon: -100.32, w: 0.4 },
+  { n: '哈瓦那', lat: 23.11, lon: -82.37, w: 0.3 },
+  { n: '圣多明各', lat: 18.49, lon: -69.93, w: 0.3 },
+  { n: '加拉加斯', lat: 10.48, lon: -66.9, w: 0.4 },
+  { n: '基多', lat: -0.18, lon: -78.47, w: 0.4 },
+  { n: '拉巴斯', lat: -16.5, lon: -68.15, w: 0.3 },
+  { n: '蒙得维的亚', lat: -34.9, lon: -56.16, w: 0.4 },
+  { n: '库里蒂巴', lat: -25.43, lon: -49.27, w: 0.4 },
+  { n: '累西腓', lat: -8.05, lon: -34.88, w: 0.35 },
+  // 大洋洲
+  { n: '布里斯班', lat: -27.47, lon: 153.03, w: 0.5 },
+  { n: '阿德莱德', lat: -34.93, lon: 138.6, w: 0.4 },
+  { n: '惠灵顿', lat: -41.29, lon: 174.78, w: 0.4 },
+  { n: '基督城', lat: -43.53, lon: 172.64, w: 0.35 },
+  { n: '苏瓦', lat: -18.14, lon: 178.44, w: 0.25 },
 ];
 
 const R = 2;
 const SEG = 56;
-const ARC_TARGET = 112;
+const ARC_TARGET = 200;
 
 const hash = (a: number, b = 0) => {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -608,6 +710,62 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         return { sprite, normal: toVec(c.lat, c.lon, 1) };
       });
 
+
+    /* ── 双击：一圈淡淡的网格脉冲，铺到约 1/5 球面后淡出 ── */
+    const pulseMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uCenter: { value: new THREE.Vector3(0, 0, 1) },
+        uRadius: { value: 0 },
+        uAlpha: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec3 vLocal;
+        void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform vec3 uCenter;
+        uniform float uRadius;
+        uniform float uAlpha;
+        varying vec3 vLocal;
+        void main() {
+          vec3 n = normalize(vLocal);
+          float ang = acos(clamp(dot(n, normalize(uCenter)), -1.0, 1.0));
+          if (ang > uRadius + 0.03) discard;
+          float lon = atan(n.z, n.x) * 18.0;
+          float lat = asin(clamp(n.y, -1.0, 1.0)) * 18.0;
+          float g = max(smoothstep(0.93, 1.0, abs(sin(lon))), smoothstep(0.93, 1.0, abs(sin(lat))));
+          float edge = smoothstep(uRadius - 0.1, uRadius, ang);
+          float fill = (1.0 - smoothstep(0.0, uRadius, ang)) * 0.03;
+          float a = (edge * 0.5 + fill) * g * uAlpha * 0.55;
+          gl_FragColor = vec4(0.62, 0.85, 1.0, a);
+        }
+      `,
+    });
+    const pulseMesh = new THREE.Mesh(new THREE.SphereGeometry(R * 1.004, 96, 64), pulseMat);
+    pulseMesh.visible = false;
+    group.add(pulseMesh);
+    let pulseT = 0;
+    let lastPulseT = 0;
+
+    const raycaster2 = new THREE.Raycaster();
+    const ndc2 = new THREE.Vector2();
+    const onDbl = (e: MouseEvent) => {
+      const rect = el.getBoundingClientRect();
+      ndc2.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster2.setFromCamera(ndc2, camera);
+      const hit = raycaster2.intersectObject(globe, false)[0];
+      if (!hit) return;
+      const local = globe.worldToLocal(hit.point.clone()).normalize();
+      (pulseMat.uniforms.uCenter.value as THREE.Vector3).copy(local);
+      pulseT = 0.0001;
+      pulseMesh.visible = true;
+    };
+    el.addEventListener('dblclick', onDbl);
+
     /* ── 交互 ── */
     let dragging = false;
     let lastX = 0;
@@ -684,6 +842,22 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.7 * (0.45 + dens * 0.55);
       });
 
+      if (pulseT > 0) {
+        const pt = clock.elapsedTime;
+        const pdt = Math.max(0.001, Math.min(0.05, pt - lastPulseT));
+        lastPulseT = pt;
+        pulseT += pdt / 1.9;
+        const tp = Math.min(1, pulseT);
+        const ease = Math.pow(tp, 0.85);
+        // 球冠面积 = 4πR²/5 → cosθ = 0.6 → θ ≈ 0.927 rad
+        pulseMat.uniforms.uRadius.value = ease * 0.927;
+        pulseMat.uniforms.uAlpha.value = tp < 0.5 ? 1 : Math.max(0, 1 - (tp - 0.5) / 0.5);
+        if (tp >= 1) {
+          pulseT = 0;
+          pulseMesh.visible = false;
+        }
+      }
+
       camDir.copy(camera.position).normalize();
       labels.forEach(({ sprite, normal }) => {
         const facing = normal.clone().applyEuler(group.rotation).dot(camDir);
@@ -709,6 +883,7 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
       ro.disconnect();
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('dblclick', onDbl);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointermove', onMove);
       surfTex.dispose();
@@ -721,6 +896,8 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
       (atmo.material as THREE.Material).dispose();
       haze.geometry.dispose();
       (haze.material as THREE.Material).dispose();
+      pulseMesh.geometry.dispose();
+      pulseMat.dispose();
       cityGeo.dispose();
       cityMat.dispose();
       arcGeo.dispose();

@@ -1,74 +1,83 @@
 /**
- * Shared geometry + data for the two anime.js demos.
- * The page (timeline builder + ruler) and the two presentational
- * components read from here so numbers never drift apart.
+ * 曼陀罗展品 · 几何与编舞数据
+ * 页面（时间轴 / 标尺 / 段落表）和 SVG 组件读同一份数字，避免两边漂移。
  */
 
-/* ── A · 结算成功 ─────────────────────────────────────────── */
+export const VIEW = 600;
+export const C = 300;
 
-export const VIEW = 300;
-export const C = VIEW / 2;
+/* ── 半径 ──────────────────────────────────────────────── */
 
-/** three concentric rings, drawn one after another */
-export const RING_R = [140, 120, 104] as const;
+/** 刻度环外缘：所有刻度从这条圆往里长 */
+export const R_TICK_OUT = 261;
+/** 24 个方块所在的圆 */
+export const R_SQ = 272;
+/** 12 个卫星点轨道 */
+export const R_SAT = 160;
+/** 中心的细圆 */
+export const R_CORE = 46;
 
-/** the main progress ring (reused as the seal after the count) */
-export const ARC_R = 92;
+/* ── 三组同心弧 ────────────────────────────────────────── */
 
-/** faint dial ticks */
-export const TICK_R = 145;
-export const TICK_COUNT = 72;
+export type ArcSpec = { r: number; sweep: number; start: number; cls: string };
 
-export const circum = (r: number) => Number((2 * Math.PI * r).toFixed(3));
-
-const CHECK_PTS: [number, number][] = [
-  [120, 151],
-  [141, 173],
-  [184, 123],
+/** sweep 是弧占整圆的比例；start 是弧起点的静态角度 */
+export const ARCS: ArcSpec[] = [
+  { r: 236, sweep: 0.838, start: -90, cls: 'ax-arc--a' },
+  { r: 184, sweep: 0.666, start: 205, cls: 'ax-arc--b' },
+  { r: 130, sweep: 0.5, start: 40, cls: 'ax-arc--c' },
 ];
 
-export const CHECK_D = CHECK_PTS.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
+export const SQ_COUNT = 24;
+export const SAT_COUNT = 12;
 
-export const CHECK_LEN = Number(
-  CHECK_PTS.reduce((sum, p, i) => {
-    if (!i) return 0;
-    const [x0, y0] = CHECK_PTS[i - 1];
-    return sum + Math.hypot(p[0] - x0, p[1] - y0);
-  }, 0).toFixed(3),
-);
+export const circumference = (r: number) => 2 * Math.PI * r;
 
-/* ── B · 报表生长 ─────────────────────────────────────────── */
+/* ── 刻度 ──────────────────────────────────────────────── */
 
-export type Bar = { k: string; v: number };
+/** 每 6 根一根长刻度，每 3 根一根中刻度——像一块真实的表盘 */
+export const tickLen = (i: number) => (i % 6 === 0 ? 21 : i % 3 === 0 ? 16 : 11.5);
 
-export const BARS: Bar[] = [
-  { k: '3月', v: 3240 },
-  { k: '4月', v: 4180 },
-  { k: '5月', v: 3860 },
-  { k: '6月', v: 5420 },
-  { k: '7月', v: 4760 },
-  { k: '8月', v: 6180 },
-  { k: '9月', v: 5640 },
-  { k: '10月', v: 8180 },
+/** 确定性伪随机：同一次重建里每根刻度的入场姿态是稳定的 */
+export const rnd = (i: number, salt = 0) => {
+  const x = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/* ── 正弦波 ────────────────────────────────────────────── */
+
+const WAVE_AMP = 14;
+const WAVE_PERIOD = 132;
+
+export const WAVE_D = (() => {
+  const steps = 132;
+  const x0 = 26;
+  const x1 = 574;
+  let d = '';
+  for (let i = 0; i <= steps; i += 1) {
+    const x = x0 + ((x1 - x0) * i) / steps;
+    const y = C + Math.sin((((x - C) / WAVE_PERIOD) * Math.PI * 2)) * WAVE_AMP;
+    d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  return d;
+})();
+
+/* ── 段落 ──────────────────────────────────────────────── */
+
+export type Seg = { k: string; latin: string; s: number; e: number };
+
+/** 一次呼吸 7.2 秒，五段依次衔接 */
+export const TOTAL = 7200;
+
+export const SEG: Seg[] = [
+  { k: '装配', latin: 'ASSEMBLE', s: 0, e: 2000 },
+  { k: '绽放', latin: 'BLOOM', s: 2000, e: 3400 },
+  { k: '旋转', latin: 'ROTATE', s: 3400, e: 5200 },
+  { k: '涟漪', latin: 'RIPPLE', s: 5200, e: 6500 },
+  { k: '收束', latin: 'COLLAPSE', s: 6500, e: TOTAL },
 ];
 
-/** axis ceiling — keeps ~10% headroom above the peak */
-export const V_MAX = 9000;
-
-export const PEAK = BARS.reduce((a, b) => (b.v > a.v ? b : a), BARS[0]);
-export const PEAK_INDEX = BARS.indexOf(PEAK);
-
-/** slot width in % of the plot field */
-export const SLOT = 100 / BARS.length;
-
-/** value → y% from the top of the plot field */
-export const valToY = (v: number) => 100 - (v / V_MAX) * 100;
-
-export const fmtNum = (n: number) => n.toLocaleString('en-US');
-
-/** the polyline through every bar top, in the 0–100 × 0–100 viewBox */
-export const LINE_PTS = BARS.map((b, i) => [SLOT * (i + 0.5), valToY(b.v)] as const);
-
-export const LINE_D = LINE_PTS.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(3)} ${y.toFixed(3)}`).join(' ');
-
-export const AREA_D = `${LINE_D} L${(SLOT * (BARS.length - 0.5)).toFixed(3)} 100 L${(SLOT * 0.5).toFixed(3)} 100 Z`;
+export const phaseAt = (t: number) => {
+  const i = SEG.findIndex((s) => t < s.e);
+  return i < 0 ? SEG.length - 1 : i;
+};
