@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExhibitFrame } from '../components/ExhibitFrame';
 import { AmmoStage, type AmmoStats } from '../components/AmmoStage';
 import '../styles/ammo.css';
+import { SketchSiege } from '../components/SketchSiege';
 
 const GRAVITY_TIERS = [0.5, 1, 2];
 const REST_TIERS = [0.2, 0.55, 0.9];
@@ -142,6 +143,19 @@ export function AmmoPage() {
             暂停
           </button>
         </>
+      }
+      extra={
+        <section className="wrap sketch-block">
+          <header className="sketch-block__head">
+            <span className="sketch-block__t">线条素描 · 攻城</span>
+            <span className="sketch-block__m">56 块砖 · 长按蓄力 · Bullet 求解坍塌</span>
+          </header>
+          <SketchSiege />
+          <p className="sketch-block__note">
+            同一套 Bullet 内核，换一种画法：白线画在黑纸上，砖块的黑面挡住身后的线，所以三维感来自遮挡关系而不是明暗。
+            炮弹的初速由蓄力决定、方向由仰角决定，墙体倒成什么样是算出来的。
+          </p>
+        </section>
       }
       notes={[
         {

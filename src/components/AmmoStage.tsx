@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { loadAmmo } from '../lib/ammo';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 /* ────────────────────────── Ammo 的类型面 ────────────────────────── */
@@ -104,12 +105,6 @@ type AmmoApi = {
   destroy(obj: unknown): void;
 };
 
-declare global {
-  interface Window {
-    Ammo?: (options?: Record<string, unknown>) => Promise<AmmoApi>;
-  }
-}
-
 /* ────────────────────────── 常量 ────────────────────────── */
 
 const STEP = 1 / 60;
@@ -145,49 +140,6 @@ function rnd() {
   return rngState / 4294967296;
 }
 const rand = (a: number, b: number) => a + rnd() * (b - a);
-
-let ammoPromise: Promise<AmmoApi> | null = null;
-
-function loadAmmo(): Promise<AmmoApi> {
-  if (ammoPromise) return ammoPromise;
-  ammoPromise = new Promise<AmmoApi>((resolve, reject) => {
-    const boot = () => {
-      const factory = window.Ammo;
-      if (!factory) {
-        ammoPromise = null;
-        reject(new Error('Ammo factory missing'));
-        return;
-      }
-      factory()
-        .then((mod) => resolve(mod))
-        .catch((err: unknown) => {
-          ammoPromise = null;
-          reject(err);
-        });
-    };
-    const existing = document.querySelector<HTMLScriptElement>('script[data-ammo-loader]');
-    if (existing) {
-      if (window.Ammo) boot();
-      else existing.addEventListener('load', boot, { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = '/vendor/ammo/ammo.wasm.js';
-    script.async = true;
-    script.dataset.ammoLoader = '1';
-    script.addEventListener('load', boot, { once: true });
-    script.addEventListener(
-      'error',
-      () => {
-        ammoPromise = null;
-        reject(new Error('Ammo script failed'));
-      },
-      { once: true },
-    );
-    document.head.appendChild(script);
-  });
-  return ammoPromise;
-}
 
 /** 柔光贴图：纯 canvas 生成，不引位图文件。 */
 function makeGlowTexture(): THREE.CanvasTexture {

@@ -1,0 +1,138 @@
+/* ─────────────────────────────────────────────
+   线条素描 · 攻城
+   纯黑纸面 + 白线；唯一彩色橙红只出现在「将要发生的事」上。
+   ───────────────────────────────────────────── */
+
+.sketch {
+  position: relative;
+  height: clamp(420px, 54vh, 580px);
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: #000;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sketch__canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+}
+.sketch__canvas:focus-visible { outline: 1px dashed rgba(255, 255, 255, 0.38); outline-offset: -3px; }
+.sketch__canvas canvas { display: block; width: 100%; height: 100%; }
+
+/* HUD：制图纸上的读数，四角留白，不压住画面中心 */
+.sketch__hud {
+  position: absolute;
+  top: 1rem;
+  left: 1.1rem;
+  right: 1.1rem;
+  display: flex;
+  gap: 1.8rem;
+  flex-wrap: wrap;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.36);
+}
+.sketch__cell {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+.sketch__k { color: rgba(255, 255, 255, 0.32); }
+.sketch__v {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.sketch__cell--bar { align-items: center; }
+.sketch__bar {
+  display: block;
+  width: 84px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  overflow: hidden;
+}
+.sketch__bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--sketch-accent, #ff6a3d);
+  transition: width 60ms linear;
+}
+
+.sketch__hint {
+  position: absolute;
+  left: 1.1rem;
+  bottom: 1rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+}
+
+.sketch__reset {
+  position: absolute;
+  right: 1.1rem;
+  bottom: 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 5px 10px;
+  background: rgba(0, 0, 0, 0.4);
+  transition: color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+}
+.sketch__reset:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.42);
+}
+.sketch__reset:focus-visible { outline: 1px solid var(--sketch-accent, #ff6a3d); outline-offset: 2px; }
+
+/* 区块外壳 */
+.sketch-block { margin-top: 1.2rem; }
+.sketch-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0.95rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: #000;
+}
+.sketch-block__t { font-size: 0.86rem; letter-spacing: -0.01em; }
+.sketch-block__m {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+}
+.sketch-block__note {
+  margin: 0;
+  padding: 0.75rem 0.95rem 0;
+  font-size: 0.78rem;
+  line-height: 1.65;
+  color: var(--text-3);
+  max-width: 78ch;
+}
+
+.sketch__hint-keys { color: rgba(255, 255, 255, 0.24); }
+
+@media (max-width: 760px) {
+  .sketch { height: 400px; }
+  .sketch__hint-keys { display: none; }
+  .sketch__hud { gap: 1rem 1.2rem; font-size: 0.54rem; }
+  .sketch__v { font-size: 0.66rem; }
+  .sketch__hint { right: 1.1rem; bottom: 2.9rem; font-size: 0.54rem; line-height: 1.6; }
+  .sketch__reset { bottom: 0.7rem; }
+}
