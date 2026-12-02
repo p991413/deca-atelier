@@ -252,3 +252,30 @@
   .globe-reset { order: 4; position: static; justify-self: start; }
   .th-block--globe { padding-bottom: 0; }
 }
+
+/* ── 全球航线上位成主舞台（与光刻花互换）──────────────────────────── */
+.globe-hero {
+  position: absolute;
+  inset: 0;
+  /* GlobeStage 的相机略微下俯，主图更宽，整体上移并微缩以避开底部胶囊 */
+  transform: translateY(-6%) scale(0.86);
+  transform-origin: 50% 44%;
+}
+.globe-hero .th-canvas { cursor: grab; }
+.globe-hero .th-canvas:active { cursor: grabbing; }
+
+/* 主图上的提示挪到左下，避开底部玻璃胶囊 */
+.globe-tip--hero {
+  left: 1.35rem;
+  right: auto;
+  bottom: 1.25rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* 主舞台给移动端留出纵向滚动：地球只吃横向拖动 */
+.ex-stage:has(.globe-hero) { touch-action: pan-y; }
+
+@media (max-width: 720px) {
+  .globe-tip--hero { display: none; }
+}

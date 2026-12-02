@@ -4,25 +4,57 @@
 
 ![首页 · 十色光谱带与实时渲染的玻璃球](preview/home.jpg)
 
-```bash
-npm install
-npm run dev      # http://127.0.0.1:5180
-npm run build    # 产物在 dist/
-```
-
-| 三维 · 四个舞台 | 动作编排 · 两个界面动效 |
+| 三维 · 主图全球航线 + 四个舞台 | 动作编排 · 两个界面动效 |
 | --- | --- |
 | ![三维](preview/three.jpg) | ![动作编排](preview/anime.jpg) |
 | **配色方案 · 工业监控（实时数据）** | **配色方案 · 航运监控（实时数据）** |
 | ![工业监控](preview/palette-3-live.jpg) | ![航运监控](preview/palette-7-live.jpg) |
 
+## 启动
+
+纯前端项目：没有后端、没有环境变量、不需要任何 API key。要求 Node.js ≥ 20（本机实测 24.18 / npm 11.16）。
+
+```bash
+npm install        # 安装依赖（react / three / animejs / @tweenjs/tween.js）
+npm run dev        # 开发服务器 → http://127.0.0.1:5180/
+npm run build      # 生产构建 → dist/（按路由分包）
+npm run preview    # 本地预览构建产物 → http://127.0.0.1:4173/
+npm run typecheck  # TypeScript 严格模式检查（提交前必须通过）
+```
+
+| 命令 | 作用 | 说明 |
+| --- | --- | --- |
+| `npm run dev` | Vite 开发服务器 | 端口固定 `5180`、绑定 `127.0.0.1`（见 `vite.config.ts`）；**已经在跑就不要起第二个** |
+| `npm run build` | 生产构建 | 产物在 `dist/`，`target: esnext` |
+| `npm run preview` | 预览产物 | 用来验证构建结果，不是开发用 |
+| `npm run typecheck` | `tsc --noEmit` | 严格模式，零报错是合入前提 |
+
+路由是 hash 路由，可直接分享（刷新不 404，任何静态服务器都能托管）：
+
+| 路由 | 展区 |
+| --- | --- |
+| `#/` | 首页 · 十色光谱带 + 实时玻璃球 |
+| `#/palette/1` … `#/palette/10` | 十套行业配色（每套含产品界面 + 系统说明） |
+| `#/three` | 三维 · 主图全球航线 + 另外四个舞台 |
+| `#/anime` `#/tween` `#/ammo` `#/tsl` `#/sc` | 动作编排 / 缓动过渡 / 物理引擎 / 表面纹理 / 声音合成 |
+
+截图自检（需要本机 Chrome；Playwright 已在 `devDependencies`）：
+
+```bash
+node .tmp/shot.mjs    "http://127.0.0.1:5180/#/three"     .tmp/three.png  1440 1000
+node .tmp/shot-el.mjs "http://127.0.0.1:5180/#/palette/2" ".pal-window"    .tmp/p2.png     1440 1000
+node .tmp/shot.mjs    "http://127.0.0.1:5180/#/three"     .tmp/three.png  1440 1000 full
+```
+
+> `.tmp/` 是本地脚本与截图目录，已 gitignore；换机器后按需重建这几个小脚本即可。
+
 ## 结构
 
 ```
 配色方案   十套行业配色，每套一个页签；页签内是「产品界面 + 系统说明」两段
-三维       五个舞台：光刻花（参数化丝线 + 泛光）、粒子潮汐（GPU 顶点位移）、棱镜隧道（纯片元着色）、
-           点云塑形（球/环结/立方三态插值）、全球航线（夜地球：64 城 / 112 条大圆弧 / 流光脉冲，
-           连线密度与脉冲速度可调，可拖拽旋转与滚轮缩放），离屏即停
+三维       五个舞台，主图是全球航线（夜地球：64 城 / 112 条大圆弧 / 流光脉冲，连线密度与脉冲速度
+           可调，可拖拽旋转），其后依次是丝线光刻花（参数化丝线 + 泛光）、粒子潮汐（GPU 顶点位移）、
+           棱镜隧道（纯片元着色）、点云塑形（球/环结/立方三态插值），离屏即停
 动作编排   两个界面动效：结算成功（进度环→计数→对勾）、报表生长（柱状+折线+标注），
            时长/交错/缓动可改，播放头可拖（Anime.js）
 缓动过渡   曲线采样、九轨对照（时长/回弹/曲线可调）、布局补间（交错可调）（Tween.js）

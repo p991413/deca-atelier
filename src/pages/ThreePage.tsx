@@ -249,16 +249,34 @@ export function ThreePage() {
   const [globeSpeed, setGlobeSpeed] = useState(1);
   const [globeDensity, setGlobeDensity] = useState(0.86);
 
+  const arcs = Math.max(6, Math.round(6 + globeDensity * (GLOBE_TOTAL.arcs - 6)));
+  const nodes = Math.max(10, Math.round(10 + globeDensity * (GLOBE_TOTAL.cities - 10)));
+
   return (
     <ExhibitFrame
       index="02"
       title="三维"
       latin="Three.js"
-      lead="五个舞台，全部实时：丝线光刻花、粒子潮汐、棱镜隧道、点云塑形、全球航线。拖动或滚动，它们才会开始动。"
-      meta={[{ k: '丝线', v: `${PETALS * FILAMENTS}` }, { k: '顶点', v: `${PETALS * FILAMENTS * STEPS * 2}` }, { k: '渲染', v: 'WebGL 2' }]}
-      hud={<><span>FPS <b>{fps}</b></span><span>BLOOM <b>{bloom.toFixed(2)}</b></span><span>DPR <b>{Math.min(window.devicePixelRatio, 1.6).toFixed(1)}</b></span></>}
-      split={<><b>光刻花</b>参数化丝线 + 泛光后处理，无任何贴图。</>}
-      stage={<ThreeStage opts={{ bloom, spin, dust }} onFps={setFps} />}
+      lead="五个舞台，全部实时：全球航线、丝线光刻花、粒子潮汐、棱镜隧道、点云塑形。拖动或滚动，它们才会开始动。"
+      meta={[{ k: '城市', v: `${GLOBE_TOTAL.cities}` }, { k: '航线', v: `${GLOBE_TOTAL.arcs}` }, { k: '渲染', v: 'WebGL 2' }]}
+      hud={(
+        <>
+          <span>节点 <b>{nodes}</b></span>
+          <span>连线 <b>{arcs}</b></span>
+          <span>DPR <b>{Math.min(window.devicePixelRatio, 1.6).toFixed(1)}</b></span>
+        </>
+      )}
+      split={<><b>全球航线</b>夜地球 + 大圆弧条带，流光在片元里跑，没有一张贴图。</>}
+      stage={(
+        <div
+          className="globe-hero"
+          onWheelCapture={(e) => e.stopPropagation()}
+          aria-label="全球航线：拖动旋转"
+        >
+          <GlobeStage density={globeDensity} speed={globeSpeed} />
+          <div className="globe-tip globe-tip--hero">拖动旋转 · 滚轮下滑</div>
+        </div>
+      )}
       extra={
         <div className="th-wrap">
           <div className="th-chapter wrap">
@@ -323,61 +341,22 @@ export function ThreePage() {
               </div>
             </section>
 
-            <section className="th-block th-block--globe">
+            <section className="th-block">
               <header className="th-head">
-                <span className="th-head__t">全球航线</span>
-                <span className="th-head__m">{GLOBE_TOTAL.cities} 座城市 · {GLOBE_TOTAL.arcs} 条航线 · 夜地球</span>
+                <span className="th-head__t">光刻花</span>
+                <span className="th-head__m">{PETALS * FILAMENTS} 条丝线 · 泛光后处理</span>
               </header>
               <div className="th-stage th-stage--tall">
-                <GlobeStage density={globeDensity} speed={globeSpeed} />
-                <div className="globe-tip">拖动旋转 · 滚轮缩放</div>
+                <ThreeStage opts={{ bloom, spin, dust }} onFps={setFps} />
               </div>
-
-              <div className="globe-bar">
-                <label className="globe-ctl">
-                  <span className="globe-ctl__k">连线密度</span>
-                  <input
-                    className="globe-range"
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={1}
-                    value={Math.round(globeDensity * 100)}
-                    onChange={(e) => setGlobeDensity(Number(e.target.value) / 100)}
-                    aria-label="连线密度"
-                  />
-                  <b className="globe-ctl__v">{Math.round(globeDensity * 100)}%</b>
-                </label>
-
-                <div className="globe-stats">
-                  <span><b>{Math.max(6, Math.round(6 + globeDensity * (GLOBE_TOTAL.arcs - 6)))}</b> 条连线</span>
-                  <span><b>{Math.max(10, Math.round(10 + globeDensity * (GLOBE_TOTAL.cities - 10)))}</b> 个节点</span>
-                </div>
-
-                <label className="globe-ctl">
-                  <span className="globe-ctl__k">脉冲速度</span>
-                  <input
-                    className="globe-range"
-                    type="range"
-                    min={0.2}
-                    max={3}
-                    step={0.1}
-                    value={globeSpeed}
-                    onChange={(e) => setGlobeSpeed(Number(e.target.value))}
-                    aria-label="脉冲速度"
-                  />
-                  <b className="globe-ctl__v">{globeSpeed.toFixed(1)}×</b>
-                </label>
-
-                <button
-                  className="globe-reset"
-                  onClick={() => {
-                    setGlobeDensity(0.86);
-                    setGlobeSpeed(1);
-                  }}
-                >
-                  重置默认
-                </button>
+              <div className="th-ctrl">
+                <button className="th-chip" data-on={spin} onClick={() => setSpin((v) => !v)}>自动旋转</button>
+                <span className="th-ctrl__k">泛光</span>
+                {([['弱', 0.45], ['中', 0.78], ['强', 1.35]] as [string, number][]).map(([l, v]) => (
+                  <button key={l} className="th-chip" data-on={bloom === v} onClick={() => setBloom(v)}>{l}</button>
+                ))}
+                <button className="th-chip" data-on={dust} onClick={() => setDust((v) => !v)}>尘埃</button>
+                <span className="th-hint">点按画布 → 脉冲 · {fps} FPS</span>
               </div>
             </section>
           </div>
@@ -385,21 +364,24 @@ export function ThreePage() {
       }
       dock={
         <>
-          <button className="ex-btn" data-on={spin} onClick={() => setSpin((v) => !v)}>自动旋转</button>
-          <span className="ex-dock__label">泛光</span>
-          {[['弱', 0.45], ['中', 0.78], ['强', 1.35]].map(([l, v]) => (
-            <button key={l as string} className="ex-btn" data-on={bloom === (v as number)} onClick={() => setBloom(v as number)}>{l as string}</button>
+          <span className="ex-dock__label">连线密度</span>
+          {([['35%', 0.35], ['60%', 0.6], ['86%', 0.86]] as [string, number][]).map(([l, v]) => (
+            <button key={l} className="ex-btn" data-on={Math.abs(globeDensity - v) < 0.005} onClick={() => setGlobeDensity(v)}>{l}</button>
           ))}
-          <button className="ex-btn" data-on={dust} onClick={() => setDust((v) => !v)}>尘埃</button>
+          <span className="ex-dock__label">脉冲速度</span>
+          {([['0.5×', 0.5], ['1×', 1], ['2×', 2]] as [string, number][]).map(([l, v]) => (
+            <button key={l} className="ex-btn" data-on={globeSpeed === v} onClick={() => setGlobeSpeed(v)}>{l}</button>
+          ))}
+          <button className="ex-btn" onClick={() => { setGlobeDensity(0.86); setGlobeSpeed(1); }}>重置</button>
         </>
       }
       notes={[
+        { k: 'ORBIT', t: '航线是大圆弧', d: '两城之间抬起控制点画二次贝塞尔；再用贴球面的窄带渲染——WebGL 线宽恒为 1px，只有条带才能发光。' },
         { k: 'GEOMETRY', t: '参数化花瓣', d: '极坐标曲线叠加扭转，九片花瓣共 63 条丝线，一次生成，不加载模型。' },
         { k: 'POST', t: '泛光后处理', d: 'UnrealBloom 提取高亮区域再模糊叠加，光才有重量。' },
         { k: 'VERTEX', t: '潮汐在 GPU 上算', d: '22,000 个点的位移全在顶点着色器里完成，CPU 每帧只更新一个时间。' },
         { k: 'FRAGMENT', t: '隧道没有几何体', d: '整块画面是一个片元着色器：极坐标 + 噪声 + 色散偏移。' },
         { k: 'MORPH', t: '点云三态插值', d: '每个点带三组坐标，球 / 环结 / 立方之间用一次 mix 完成变形。' },
-        { k: 'ORBIT', t: '航线是大圆弧', d: '两城之间抬起控制点画二次贝塞尔；再用贴球面的窄带渲染——WebGL 线宽恒为 1px，只有条带才能发光。' },
         { k: 'IDLE', t: '离屏即停', d: '每个舞台用 IntersectionObserver 自查，滚出视口就停掉 requestAnimationFrame。' },
         { k: 'INPUT', t: '指针与拖拽', d: '视差、涟漪、旋转都来自同一个指针向量，阻尼不同，手感才不一样。' },
       ]}
