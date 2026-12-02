@@ -68,6 +68,8 @@ export type ScTune = {
   sections: readonly (readonly (readonly Hit[])[])[];
   /** 每段卷帘标尺上的和弦标记 */
   chords: readonly { at: number; name: string }[];
+  /** 从哪一段开始播（默认 0；卡农直接进高潮） */
+  start?: number;
 };
 
 /* ── 卡农：D–A–Bm–F#m–G–D–G–A，每个和弦 6 步；八段层层加声部 ── */
@@ -231,6 +233,7 @@ export const SC_TUNES: ScTune[] = [
     steps: 48,
     sections: SECTIONS,
     chords: CANON_CHORD_MARKS,
+    start: 6, // 直接进「再现」——声部最满、旋律在最高声部
   },
   {
     id: 'song',
@@ -239,6 +242,7 @@ export const SC_TUNES: ScTune[] = [
     steps: 48,
     sections: [buildSongSection(0), buildSongSection(1), buildSongSection(0), buildSongSection(1)],
     chords: SONG_CHORD_MARKS,
+    start: 1,
   },
   { id: 'penta', label: '分解', note: '同一套音上的分解和弦', steps: PENTA.length, sections: [PENTA], chords: [] },
 ];
@@ -408,7 +412,7 @@ class ScSynth {
   setTune(t: ScTuneId) {
     this.tune = t;
     this.nextStep = 0;
-    this.nextSection = 0;
+    this.nextSection = tuneById(t).start ?? 0;
   }
 
   section() {
@@ -643,7 +647,7 @@ class ScSynth {
     this.queue = [];
     this.head = null;
     this.nextStep = 0;
-    this.nextSection = 0;
+    this.nextSection = tuneById(this.tune).start ?? 0;
     this.nextTime = Math.max(ctx.currentTime + 0.06, this.nextTime);
     window.clearInterval(this.timer);
     this.timer = window.setInterval(this.tick, 25);

@@ -51,11 +51,13 @@ export function SketchSiege() {
     release: () => void;
     reset: () => void;
     aiming: (on: boolean) => void;
+    section: (which: '' | 'yaw' | 'pitch') => void;
   }>({
     press: () => {},
     release: () => {},
     reset: () => {},
     aiming: () => {},
+    section: () => {},
   });
 
   const params = useRef({ angle, yawDeg, hardness });
@@ -226,6 +228,61 @@ export function SketchSiege() {
       life: 0,
     }));
 
+    /* ── 截面：左右调角显示竖截面，上下调角显示横截面，30% 不透明度 ── */
+    const sectionTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d')!;
+      g.clearRect(0, 0, 256, 256);
+      g.strokeStyle = 'rgba(255,255,255,0.8)';
+      g.lineWidth = 1;
+      for (let i = 0; i <= 256; i += 32) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+      }
+      g.strokeStyle = 'rgba(255,255,255,1)';
+      g.lineWidth = 3;
+      g.strokeRect(1, 1, 254, 254);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })();
+
+    const sectionMat = (opacity: number) =>
+      new THREE.MeshBasicMaterial({
+        map: sectionTex,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        color: 0xdfefff,
+      });
+
+    const vertSection = new THREE.Mesh(new THREE.PlaneGeometry(13, 5), sectionMat(0.3));
+    const horizSection = new THREE.Mesh(new THREE.PlaneGeometry(13, 5), sectionMat(0.3));
+    vertSection.visible = false;
+    horizSection.visible = false;
+    scene.add(vertSection, horizSection);
+
+    const placeSection = (mesh: THREE.Mesh, horizontal: boolean) => {
+      const yawR = (st.yaw * Math.PI) / 180;
+      const dirH = new THREE.Vector3(-Math.cos(yawR), 0, Math.sin(yawR)).normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      // 右手系：horizontal = (dir, up×dir, up)，vertical = (dir, up, dir×up)
+      const perp = new THREE.Vector3().crossVectors(up, dirH).normalize();
+      const normalVert = new THREE.Vector3().crossVectors(dirH, up).normalize();
+      const center = CANNON.clone().addScaledVector(dirH, 6.5);
+      if (horizontal) {
+        center.y = CANNON.y;
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dirH, perp, up));
+      } else {
+        center.y = CANNON.y + 1.2;
+        mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dirH, up, normalVert));
+      }
+      mesh.position.copy(center);
+    };
+
     /* ── 炮管延长线：拖动角度滑杆时显示，像瞄准镜里的指示线 ── */
     const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
     const rayLine = new THREE.LineSegments(rayGeo, aimMat);
@@ -264,7 +321,7 @@ export function SketchSiege() {
     let totalBricks = 1;
     let settleAt = 0;
 
-    const st = { angle: params.current.angle, yaw: params.current.yawDeg, hardness: params.current.hardness, charging: false, aiming: false, charge: 0, shots: 0, broken: 0, live: false };
+    const st = { angle: params.current.angle, yaw: params.current.yawDeg, hardness: params.current.hardness, charging: false, aiming: false, section: '' as '' | 'yaw' | 'pitch', charge: 0, shots: 0, broken: 0, live: false };
 
     const addBrick = (x: number, y: number, z: number) => {
       const shape = track(new A.btBoxShape(new A.btVector3(BRICK.thick / 2, BRICK.h / 2, BRICK.w / 2)));
@@ -455,6 +512,9 @@ export function SketchSiege() {
       aiming: (on: boolean) => {
         st.aiming = on;
       },
+      section: (which) => {
+        st.section = which;
+      },
       reset: () => {
         removeProjectile();
         rebuildWall();
@@ -484,6 +544,14 @@ export function SketchSiege() {
       const rad = (st.angle * Math.PI) / 180;
       cannon.rotation.y = (st.yaw * Math.PI) / 180;
       barrel.rotation.z = -rad;
+
+      // 截面：拖左右滑杆 → 竖截面；拖上下滑杆 → 横截面；蓄力时都收起
+      const showVert = !st.charging && st.section === 'yaw';
+      const showHoriz = !st.charging && st.section === 'pitch';
+      vertSection.visible = showVert;
+      horizSection.visible = showHoriz;
+      if (showVert) placeSection(vertSection, false);
+      if (showHoriz) placeSection(horizSection, true);
 
       // 延长线
       const showRay = st.aiming || st.charging;
@@ -671,7 +739,10 @@ export function SketchSiege() {
       if (world) bricks.forEach((b) => world.removeRigidBody(b.body));
       bricks.length = 0;
       owned.forEach((o) => { try { A?.destroy(o); } catch { /* gone */ } });
-      [gridGeo, tickGeo, aimGeo, crossGeo, shardGeo, rayGeo].forEach((g) => g.dispose());
+      [gridGeo, tickGeo, aimGeo, crossGeo, shardGeo, rayGeo, vertSection.geometry, horizSection.geometry].forEach((g) => g.dispose());
+      sectionTex.dispose();
+      (vertSection.material as THREE.Material).dispose();
+      (horizSection.material as THREE.Material).dispose();
       [lineBright, lineMid, lineFaint, fillMat, aimMat, hotLine, shardMat].forEach((m) => m.dispose());
       impactRing.geometry.dispose();
       (impactRing.material as THREE.Material).dispose();
@@ -729,9 +800,9 @@ export function SketchSiege() {
             step={1}
             value={angle}
             onChange={(e) => setAngle(Number(e.target.value))}
-            onPointerDown={() => api.current.aiming(true)}
-            onPointerUp={() => api.current.aiming(false)}
-            onPointerCancel={() => api.current.aiming(false)}
+            onPointerDown={() => { api.current.aiming(true); api.current.section('pitch'); }}
+            onPointerUp={() => { api.current.aiming(false); api.current.section(''); }}
+            onPointerCancel={() => { api.current.aiming(false); api.current.section(''); }}
             aria-label="炮口仰角"
           />
           <b className="sketch-ctl__v">{angle}°</b>
@@ -747,9 +818,9 @@ export function SketchSiege() {
             step={1}
             value={yawDeg}
             onChange={(e) => setYawDeg(Number(e.target.value))}
-            onPointerDown={() => api.current.aiming(true)}
-            onPointerUp={() => api.current.aiming(false)}
-            onPointerCancel={() => api.current.aiming(false)}
+            onPointerDown={() => { api.current.aiming(true); api.current.section('yaw'); }}
+            onPointerUp={() => { api.current.aiming(false); api.current.section(''); }}
+            onPointerCancel={() => { api.current.aiming(false); api.current.section(''); }}
             aria-label="炮口左右"
           />
           <b className="sketch-ctl__v">{yawDeg > 0 ? `+${yawDeg}°` : `${yawDeg}°`}</b>
