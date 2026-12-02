@@ -6,7 +6,7 @@ import * as THREE from 'three';
    都只看自己那一块视口，滚出屏幕就停渲染。
    ───────────────────────────────────────────────────────────── */
 
-function useStage(init: (el: HTMLDivElement) => (() => void) | void, deps: unknown[]) {
+export function useStage(init: (el: HTMLDivElement) => (() => void) | void, deps: unknown[]) {
   const host = useRef<HTMLDivElement>(null);
   const cleanup = useRef<(() => void) | null>(null);
 
@@ -44,7 +44,7 @@ function useStage(init: (el: HTMLDivElement) => (() => void) | void, deps: unkno
   return host;
 }
 
-function baseRenderer(el: HTMLElement, dpr = 1.4) {
+export function baseRenderer(el: HTMLElement, dpr = 1.4) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, dpr));
   renderer.setSize(el.clientWidth, el.clientHeight);

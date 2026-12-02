@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ExhibitFrame } from '../components/ExhibitFrame';
 import { WaveStage, TunnelStage, MorphStage } from '../components/ThreeStages';
+import { GlobeStage } from '../components/GlobeStage';
 import '../styles/three.css';
 
 type Opts = { bloom: number; spin: boolean; dust: boolean };
@@ -245,13 +246,14 @@ export function ThreePage() {
   const [waveAmp, setWaveAmp] = useState(1);
   const [chroma, setChroma] = useState(1);
   const [shape, setShape] = useState<0 | 1 | 2>(1);
+  const [globeSpeed, setGlobeSpeed] = useState(1);
 
   return (
     <ExhibitFrame
       index="02"
       title="三维"
       latin="Three.js"
-      lead="四个舞台，全部实时：丝线光刻花、粒子潮汐、棱镜隧道、点云塑形。拖动或滚动，它们才会开始动。"
+      lead="五个舞台，全部实时：丝线光刻花、粒子潮汐、棱镜隧道、点云塑形、全球航线。拖动或滚动，它们才会开始动。"
       meta={[{ k: '丝线', v: `${PETALS * FILAMENTS}` }, { k: '顶点', v: `${PETALS * FILAMENTS * STEPS * 2}` }, { k: '渲染', v: 'WebGL 2' }]}
       hud={<><span>FPS <b>{fps}</b></span><span>BLOOM <b>{bloom.toFixed(2)}</b></span><span>DPR <b>{Math.min(window.devicePixelRatio, 1.6).toFixed(1)}</b></span></>}
       split={<><b>光刻花</b>参数化丝线 + 泛光后处理，无任何贴图。</>}
@@ -259,8 +261,8 @@ export function ThreePage() {
       extra={
         <div className="th-wrap">
           <div className="th-chapter wrap">
-            <span className="th-chapter__no">02 — 04</span>
-            <h2 className="th-chapter__t">另外三个舞台</h2>
+            <span className="th-chapter__no">02 — 05</span>
+            <h2 className="th-chapter__t">另外四个舞台</h2>
             <p className="th-chapter__d">都是零贴图、零模型：一块画布只做一件事，滚到眼前才开始运行。</p>
           </div>
 
@@ -300,24 +302,41 @@ export function ThreePage() {
             </section>
           </div>
 
-          <section className="th-block th-block--wide wrap">
-            <header className="th-head">
-              <span className="th-head__t">点云塑形</span>
-              <span className="th-head__m">14,000 点 · 三态变形</span>
-            </header>
-            <div className="th-stage th-stage--tall"><MorphStage shape={shape} /></div>
-            <div className="th-ctrl">
-              <span className="th-ctrl__k">形态</span>
-              {[
-                ['球', 0],
-                ['环结', 1],
-                ['立方', 2],
-              ].map(([l, v]) => (
-                <button key={l as string} className="th-chip" data-on={shape === v} onClick={() => setShape(v as 0 | 1 | 2)}>{l as string}</button>
-              ))}
-              <span className="th-hint">在画布上左右拖动 → 旋转</span>
-            </div>
-          </section>
+          <div className="th-row th-row--tall wrap">
+            <section className="th-block">
+              <header className="th-head">
+                <span className="th-head__t">点云塑形</span>
+                <span className="th-head__m">14,000 点 · 三态变形</span>
+              </header>
+              <div className="th-stage th-stage--tall"><MorphStage shape={shape} /></div>
+              <div className="th-ctrl">
+                <span className="th-ctrl__k">形态</span>
+                {[
+                  ['球', 0],
+                  ['环结', 1],
+                  ['立方', 2],
+                ].map(([l, v]) => (
+                  <button key={l as string} className="th-chip" data-on={shape === v} onClick={() => setShape(v as 0 | 1 | 2)}>{l as string}</button>
+                ))}
+                <span className="th-hint">在画布上左右拖动 → 旋转</span>
+              </div>
+            </section>
+
+            <section className="th-block">
+              <header className="th-head">
+                <span className="th-head__t">全球航线</span>
+                <span className="th-head__m">20 座城市 · 16 条航线</span>
+              </header>
+              <div className="th-stage th-stage--tall"><GlobeStage speed={globeSpeed} /></div>
+              <div className="th-ctrl">
+                <span className="th-ctrl__k">航速</span>
+                {[0.5, 1, 2].map((v) => (
+                  <button key={v} className="th-chip" data-on={globeSpeed === v} onClick={() => setGlobeSpeed(v)}>{v}×</button>
+                ))}
+                <span className="th-hint">拖动地球 → 转到别的半球</span>
+              </div>
+            </section>
+          </div>
         </div>
       }
       dock={
@@ -336,7 +355,7 @@ export function ThreePage() {
         { k: 'VERTEX', t: '潮汐在 GPU 上算', d: '22,000 个点的位移全在顶点着色器里完成，CPU 每帧只更新一个时间。' },
         { k: 'FRAGMENT', t: '隧道没有几何体', d: '整块画面是一个片元着色器：极坐标 + 噪声 + 色散偏移。' },
         { k: 'MORPH', t: '点云三态插值', d: '每个点带三组坐标，球 / 环结 / 立方之间用一次 mix 完成变形。' },
-        { k: 'BLENDING', t: '加法混合', d: '顶点色由白到冰蓝渐变，加法混合叠出光晕的厚薄。' },
+        { k: 'ORBIT', t: '航线是大圆弧', d: '两座城市之间抬起一个控制点，二次贝塞尔就是贴着地球飞的一条大圆航线。' },
         { k: 'IDLE', t: '离屏即停', d: '每个舞台用 IntersectionObserver 自查，滚出视口就停掉 requestAnimationFrame。' },
         { k: 'INPUT', t: '指针与拖拽', d: '视差、涟漪、旋转都来自同一个指针向量，阻尼不同，手感才不一样。' },
       ]}

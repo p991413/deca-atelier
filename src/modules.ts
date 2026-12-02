@@ -19,7 +19,7 @@ export const modules: Module[] = [
     path: '/three',
     name: '三维',
     latin: 'Three.js',
-    desc: '实时玻璃、体积光与十万级粒子的呼吸。',
+    desc: '五个画布：丝线光刻花、粒子潮汐、棱镜隧道、点云塑形、全球航线。',
     detail: 'WebGL2 · 物理材质 · 泛光后处理',
   },
   {
