@@ -3,9 +3,11 @@ import { ExhibitFrame } from '../components/ExhibitFrame';
 import {
   SC_BPMS,
   SC_TIMBRES,
+  SC_TUNES,
   ScStage,
   type ScApi,
   type ScTimbre,
+  type ScTune,
 } from '../components/ScStage';
 
 /** SynthDef 片段：只是写法示范，真正发声的是 ScStage 里的 Web Audio 图 */
@@ -62,6 +64,7 @@ export function ScPage() {
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState<number>(110);
   const [timbre, setTimbre] = useState<ScTimbre>('pluck');
+  const [tune, setTune] = useState<ScTune>('canon');
   const [reverb, setReverb] = useState(true);
 
   const toggle = useCallback(() => {
@@ -82,6 +85,11 @@ export function ScPage() {
     api.current?.setTimbre(v);
   }, []);
 
+  const pickTune = useCallback((v: ScTune) => {
+    setTune(v);
+    api.current?.setTune(v);
+  }, []);
+
   const toggleReverb = useCallback(() => {
     setReverb((r) => {
       api.current?.setReverb(!r);
@@ -94,9 +102,9 @@ export function ScPage() {
       index="07"
       title="声音合成"
       latin="SuperCollider"
-      lead="声音不是素材，是算出来的波形：包络、滤波器、混响全部实时合成。"
+      lead="声音不是素材，是算出来的波形：默认这条卡农，D 大调八个和弦循环，旋律与和声都由振荡器实时合成。"
       meta={[
-        { k: '音序', v: '24 步' },
+        { k: '曲目', v: '卡农' },
         { k: '音色', v: '3 组' },
         { k: '时钟', v: 'AudioContext' },
       ]}
@@ -104,6 +112,7 @@ export function ScPage() {
         <ScStage
           apiRef={api}
           playing={playing}
+          tune={tune}
           onStart={() => setPlaying(true)}
           hud={{ sr: srRef, step: stepRef, db: dbRef, meter: meterRef }}
         />
@@ -156,9 +165,32 @@ export function ScPage() {
       }
       dock={
         <>
-          <button type="button" className="ex-btn" data-on={playing} onClick={toggle}>
-            {playing ? '停止' : '开始'}
+          <button type="button" className="sc-transport" data-on={playing} onClick={toggle}>
+            <span className="sc-transport__icon" aria-hidden>
+              {playing ? (
+                <svg width="11" height="12" viewBox="0 0 11 12"><rect x="0.5" y="0.5" width="3.4" height="11" fill="currentColor" /><rect x="7" y="0.5" width="3.4" height="11" fill="currentColor" /></svg>
+              ) : (
+                <svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 0.6 10.2 6 1 11.4z" fill="currentColor" /></svg>
+              )}
+            </span>
+            <span className="sc-transport__label">{playing ? '暂停' : '播放'}</span>
+            <span className="sc-transport__tune">{SC_TUNES.find((t) => t.id === tune)?.label}</span>
           </button>
+
+          <span className="ex-dock__label">曲目</span>
+          {SC_TUNES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="ex-btn"
+              data-on={tune === t.id}
+              onClick={() => pickTune(t.id)}
+              title={t.note}
+            >
+              {t.label}
+            </button>
+          ))}
+
           <span className="ex-dock__label">速度</span>
           {SC_BPMS.map((v) => (
             <button

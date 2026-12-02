@@ -25,6 +25,7 @@ export type ScApi = {
   setBpm: (bpm: number) => void;
   setTimbre: (t: ScTimbre) => void;
   setReverb: (on: boolean) => void;
+  setTune: (t: ScTune) => void;
 };
 
 export type ScHudRefs = {
@@ -41,23 +42,53 @@ export const SC_TIMBRES: { id: ScTimbre; label: string }[] = [
   { id: 'bell', label: '\\bell' },
 ];
 
-/** 8 个音高：C 大调五声音阶跨两个八度，序号的第 1 键就是最低那行 */
+/** 8 个音高：D 大调，卡农就在这套音上走 */
 const NOTES = [
-  { name: 'C3', midi: 48, hz: 130.81 },
   { name: 'D3', midi: 50, hz: 146.83 },
   { name: 'E3', midi: 52, hz: 164.81 },
+  { name: 'F#3', midi: 54, hz: 185.0 },
   { name: 'G3', midi: 55, hz: 196.0 },
   { name: 'A3', midi: 57, hz: 220.0 },
-  { name: 'C4', midi: 60, hz: 261.63 },
+  { name: 'B3', midi: 59, hz: 246.94 },
+  { name: 'C#4', midi: 61, hz: 277.18 },
   { name: 'D4', midi: 62, hz: 293.66 },
-  { name: 'E4', midi: 64, hz: 329.63 },
 ] as const;
 
 const STEPS = 24;
+
 type Hit = readonly [row: number, vel: number];
 
-/** 手写的 24 步：低音落在 1 / 9 / 17，上声部在弱拍上绕五声音阶走 */
-const PATTERN: readonly (readonly Hit[])[] = [
+export type ScTune = 'canon' | 'penta';
+
+export const SC_TUNES: { id: ScTune; label: string; note: string }[] = [
+  { id: 'canon', label: '卡农', note: 'D 大调 · 8 小节和声循环' },
+  { id: 'penta', label: '分解', note: '同一套音上的分解和弦' },
+];
+
+/** 卡农：D–A–Bm–F#m–G–D–G–A，每 3 步一个和弦；旋律是那条下行的主题 */
+const CANON_CHORDS = ['D', 'A', 'Bm', 'F#m', 'G', 'D', 'G', 'A'] as const;
+const CANON_BLOCKS: { bass: number; chord: [number, number]; mel: number }[] = [
+  { bass: 0, chord: [2, 4], mel: 7 }, // D  : D3  / F#3 A3 / D4
+  { bass: 4, chord: [6, 1], mel: 6 }, // A  : A3  / C#4 E3 / C#4
+  { bass: 5, chord: [7, 2], mel: 5 }, // Bm : B3  / D4  F#3 / B3
+  { bass: 2, chord: [4, 6], mel: 4 }, // F#m: F#3 / A3  C#4 / A3
+  { bass: 3, chord: [5, 7], mel: 3 }, // G  : G3  / B3  D4  / G3
+  { bass: 0, chord: [2, 4], mel: 2 }, // D  : D3  / F#3 A3 / F#3
+  { bass: 3, chord: [5, 7], mel: 3 }, // G  : G3  / B3  D4  / G3
+  { bass: 4, chord: [6, 1], mel: 4 }, // A  : A3  / C#4 E3 / A3
+];
+
+const CANON: readonly (readonly Hit[])[] = Array.from({ length: STEPS }, (_, i) => {
+  const block = CANON_BLOCKS[Math.floor(i / 3)];
+  const slot = i % 3;
+  if (!block) return [];
+  if (slot === 0) return [[block.bass, 0.95]] as const;
+  if (slot === 1) return [[block.chord[0], 0.6], [block.chord[1], 0.52]] as const;
+  return [[block.mel, 0.72]] as const;
+});
+
+/** 分解和弦：低音落在 1 / 9 / 17，上声部在弱拍上绕 */
+const PENTA: readonly (readonly Hit[])[] = [
   [[0, 0.95], [5, 0.55]],
   [],
   [[4, 0.6]],
@@ -83,6 +114,11 @@ const PATTERN: readonly (readonly Hit[])[] = [
   [[6, 0.64]],
   [[5, 0.56]],
 ];
+
+const PATTERNS: Record<ScTune, readonly (readonly Hit[])[]> = {
+  canon: CANON,
+  penta: PENTA,
+};
 
 const VOICE: Record<ScTimbre, { label: string; rows: [string, string][] }> = {
   pluck: {
@@ -138,6 +174,7 @@ class ScSynth {
 
   private bpm = 110;
   private timbre: ScTimbre = 'pluck';
+  private tune: ScTune = 'canon';
   private running = false;
   private timer = 0;
   private nextTime = 0;
@@ -240,6 +277,11 @@ class ScSynth {
 
   setTimbre(t: ScTimbre) {
     this.timbre = t;
+  }
+
+  setTune(t: ScTune) {
+    this.tune = t;
+    this.nextStep = 0;
   }
 
   setReverb(on: boolean) {
@@ -452,7 +494,7 @@ class ScSynth {
     while (this.nextTime < horizon && guard < 64) {
       guard += 1;
       const step = this.nextStep;
-      for (const [row, vel] of PATTERN[step]) this.trigger(row, this.nextTime, vel);
+      for (const [row, vel] of PATTERNS[this.tune][step]) this.trigger(row, this.nextTime, vel);
       this.queue.push({ step, time: this.nextTime });
       if (this.queue.length > 96) this.queue.shift();
       this.nextTime += this.stepDur;
@@ -607,10 +649,11 @@ type Props = {
   apiRef: RefObject<ScApi | null>;
   hud: ScHudRefs;
   playing: boolean;
+  tune: ScTune;
   onStart?: () => void;
 };
 
-export function ScStage({ apiRef, hud, playing, onStart }: Props) {
+export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rollRef = useRef<HTMLDivElement | null>(null);
   const padRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -668,6 +711,9 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
       },
       setBpm(v: number) {
         engineRef.current?.setBpm(v);
+      },
+      setTune(t: ScTune) {
+        engineRef.current?.setTune(t);
       },
       setTimbre(t: ScTimbre) {
         engineRef.current?.setTimbre(t);
@@ -776,7 +822,7 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
               if (!el) return;
               el.classList.toggle('is-on', i === c.step);
             });
-            for (const [row] of PATTERN[c.step]) flash(row);
+            for (const [row] of PATTERNS[tune][c.step]) flash(row);
             setText(hudRef.current.step.current, String(c.step + 1).padStart(2, '0'));
           }
           const head = headRef.current;
@@ -908,7 +954,7 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [flash]);
+  }, [flash, tune]);
 
   const chain = CHAIN[timbre];
   const rollH = roll.h;
@@ -922,7 +968,7 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
   const rollSvg = useMemo(() => {
     if (roll.w <= 0 || rollH <= 0) return null;
     return (
-      <svg className="sc-roll__svg" width={roll.w} height={rollH} aria-label="24 步音序，8 个音高">
+      <svg className="sc-roll__svg" width={roll.w} height={rollH} aria-label="24 步音序，D 大调 8 个音高">
         {NOTES.map((n, r) => {
           const y = ruler + (NOTES.length - 1 - r) * rowH;
           return (
@@ -951,10 +997,16 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
           >
             <rect className="sc-roll__colbg" x={0.5} y={ruler} width={stepW - 1} height={rollH - ruler} />
             {i % 8 === 0 && <line className="sc-roll__bar" x1={0.5} y1={ruler} x2={0.5} y2={rollH} />}
-            <text className="sc-roll__tick" x={3} y={10}>
-              {String(i + 1).padStart(2, '0')}
-            </text>
-            {PATTERN[i].map(([row, vel], k) => {
+            {tune === 'canon' && i % 3 === 0 ? (
+              <text className="sc-roll__chord" x={3} y={10}>
+                {CANON_CHORDS[i / 3]}
+              </text>
+            ) : (
+              <text className="sc-roll__tick" x={3} y={10}>
+                {String(i + 1).padStart(2, '0')}
+              </text>
+            )}
+            {PATTERNS[tune][i].map(([row, vel], k) => {
               const y = ruler + (NOTES.length - 1 - row) * rowH;
               return (
                 <rect
@@ -1015,7 +1067,7 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
         <div className="sc-roll__bar-head">
           <span className="sc-roll__k">STEP SEQUENCER</span>
           <span className="sc-roll__m">
-            24 步 · 五声音阶 · 每步 <b>1/8</b>
+            24 步 · D 大调 · 每步 <b>1/8</b>
           </span>
         </div>
         <div className="sc-roll__body" ref={rollRef}>
@@ -1078,7 +1130,7 @@ export function ScStage({ apiRef, hud, playing, onStart }: Props) {
             <span className="sc-veil__label">点击开始</span>
           </button>
           <p className="sc-veil__hint">
-            浏览器要求一次手势才能创建 AudioContext · 启动后自动跑 24 步音序
+            浏览器要求一次手势才能创建 AudioContext · 启动后自动弹卡农
           </p>
         </div>
       )}

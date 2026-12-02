@@ -661,3 +661,65 @@
     opacity: 0.8;
   }
 }
+
+/* ── 和弦标记（卡农） ── */
+.sc-roll__chord {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  fill: rgba(154, 215, 255, 0.9);
+}
+.sc-roll__col.is-on .sc-roll__chord { fill: #eaf7ff; }
+
+/* ── 主传输按钮：比其它 chip 明显 ── */
+.sc-transport {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 38px;
+  padding: 0 0.95rem 0 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(154, 215, 255, 0.45);
+  background: rgba(154, 215, 255, 0.1);
+  color: #d8f1ff;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  transition: background 200ms var(--ease-out), border-color 200ms var(--ease-out),
+    color 200ms var(--ease-out), transform 160ms var(--ease-out),
+    box-shadow 260ms var(--ease-out);
+}
+.sc-transport:hover {
+  border-color: rgba(154, 215, 255, 0.9);
+  background: rgba(154, 215, 255, 0.18);
+}
+.sc-transport:active { transform: scale(0.985); }
+.sc-transport__icon { display: inline-grid; place-items: center; width: 12px; height: 12px; }
+.sc-transport__label { font-weight: 500; letter-spacing: 0.08em; white-space: nowrap; }
+.sc-transport__tune {
+  padding-left: 0.55rem;
+  margin-left: 0.1rem;
+  border-left: 1px solid rgba(154, 215, 255, 0.3);
+  font-size: 0.62rem;
+  color: rgba(216, 241, 255, 0.62);
+}
+.sc-transport[data-on='true'] {
+  background: #9ad7ff;
+  border-color: #9ad7ff;
+  color: #04121c;
+  box-shadow: 0 0 0 0 rgba(154, 215, 255, 0.5);
+  animation: scTransport 2.4s var(--ease-in-out) infinite;
+}
+.sc-transport[data-on='true'] .sc-transport__tune {
+  color: rgba(4, 18, 28, 0.66);
+  border-left-color: rgba(4, 18, 28, 0.28);
+}
+@keyframes scTransport {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(154, 215, 255, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(154, 215, 255, 0.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-transport[data-on='true'] { animation: none; }
+}
