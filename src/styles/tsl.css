@@ -1,2 +1,42 @@
 /* tsl textures exhibit — the stage is a WebGPU/WebGL canvas */
 .ex-stage:has(canvas) { background: #000; }
+
+
+/* 舞台左侧的材质标注：产品照的字幕位 */
+.tsl-spec {
+  position: absolute;
+  left: 1.4rem;
+  bottom: 1.6rem;
+  max-width: 13rem;
+  pointer-events: none;
+  animation: tslSpecIn 420ms var(--ease-out) both;
+}
+.tsl-spec__no {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.tsl-spec__name {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.3rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+.tsl-spec__note {
+  margin: 0.5rem 0 0;
+  font-size: 0.76rem;
+  line-height: 1.6;
+  color: var(--text-3);
+  max-width: 22ch;
+}
+@keyframes tslSpecIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 900px) {
+  .tsl-spec { left: 1rem; bottom: 0.9rem; max-width: 9rem; }
+  .tsl-spec__name { font-size: 1.2rem; }
+  .tsl-spec__note { display: none; }
+}
