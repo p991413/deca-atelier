@@ -616,6 +616,20 @@ export function TweenPage() {
               onReplay={replayCurve}
               mid={
                 <>
+                  <span className="tw-ctl__group">
+                    <span className="tw-ctl__k">曲线</span>
+                    <select
+                      className="tw-select"
+                      value={family}
+                      onChange={(e) => setFamily(e.target.value as FamilyKey)}
+                      aria-label="缓动族"
+                    >
+                      {FAMILIES.map((f) => (
+                        <option key={f.k} value={f.k}>{f.label}</option>
+                      ))}
+                    </select>
+                  </span>
+                  <span className="tw-ctl__sep" aria-hidden />
                   <Seg
                     label="时长"
                     value={String(duration)}
@@ -777,22 +791,6 @@ export function TweenPage() {
             />
           </section>
         </div>
-      }
-      dock={
-        <>
-          <span className="ex-dock__label">曲线</span>
-          {FAMILIES.map((f) => (
-            <button key={f.k} className="ex-btn" data-on={family === f.k} onClick={() => setFamily(f.k)}>{f.label}</button>
-          ))}
-          <span className="ex-dock__label">方向</span>
-          {TYPES.map((t) => (
-            <button key={t.k} className="ex-btn" data-on={type === t.k} onClick={() => setType(t.k)}>{t.label}</button>
-          ))}
-          <span className="ex-dock__label">{duration}ms</span>
-          {[600, 1200, 2000].map((d) => (
-            <button key={d} className="ex-btn" data-on={duration === d} onClick={() => setDuration(d)}>{d}</button>
-          ))}
-        </>
       }
       notes={[
         { k: 'TWEEN', t: '每帧只做一件事', d: '一个全局 update(time) 推进所有补间，没有 CSS 过渡，值全部可读可测。' },

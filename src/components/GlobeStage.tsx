@@ -735,13 +735,13 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
           vec3 n = normalize(vLocal);
           float ang = acos(clamp(dot(n, normalize(uCenter)), -1.0, 1.0));
           if (ang > uRadius + 0.03) discard;
-          float lon = atan(n.z, n.x) * 18.0;
-          float lat = asin(clamp(n.y, -1.0, 1.0)) * 18.0;
-          float g = max(smoothstep(0.93, 1.0, abs(sin(lon))), smoothstep(0.93, 1.0, abs(sin(lat))));
-          float edge = smoothstep(uRadius - 0.1, uRadius, ang);
-          float fill = (1.0 - smoothstep(0.0, uRadius, ang)) * 0.03;
-          float a = (edge * 0.5 + fill) * g * uAlpha * 0.55;
-          gl_FragColor = vec4(0.62, 0.85, 1.0, a);
+          // 三圈环形脉冲：跟着前缘一起推进，越靠外越淡
+          float rings = 0.0;
+          rings += exp(-pow((ang - uRadius * 0.52) / 0.011, 2.0)) * 0.85;
+          rings += exp(-pow((ang - uRadius * 0.76) / 0.013, 2.0)) * 0.6;
+          rings += exp(-pow((ang - uRadius * 1.0) / 0.015, 2.0)) * 0.42;
+          float a = rings * uAlpha * 0.5;
+          gl_FragColor = vec4(0.66, 0.87, 1.0, a);
         }
       `,
     });

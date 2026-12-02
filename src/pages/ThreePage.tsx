@@ -316,7 +316,7 @@ export function ThreePage() {
                 {[0.6, 1, 2].map((v) => (
                   <button key={v} className="th-chip" data-on={tunnelSpeed === v} onClick={() => setTunnelSpeed(v)}>{v}×</button>
                 ))}
-                <span className="th-hint">指针左右 → 扭转 · 上下 → 换向</span>
+                <span className="th-hint">指针上下 → 换向 · 左右 → 光斑侧移</span>
               </div>
             </section>
           </div>

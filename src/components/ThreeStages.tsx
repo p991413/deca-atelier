@@ -336,10 +336,10 @@ export function TunnelStage({ speed }: { speed: number }) {
       uniforms.uDir.value = dirSmooth;
       uniforms.uPointer.value.copy(ptr);
 
-      // 横向位置让隧道轻轻扭转，像在转向
-      tunnel.rotation.z = ptr.x * 0.18;
-      camera.rotation.y = -ptr.x * 0.1;
-      camera.rotation.x = ptr.y * 0.06;
+      // 不旋转：只让光斑随指针轻微横移，避免眩晕
+      tunnel.rotation.z = 0;
+      camera.rotation.y = 0;
+      camera.rotation.x = 0;
 
       renderer.render(scene, camera);
     };
