@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tmp/
+.DS_Store
+*.log
+
+# 参考素材（客户提供的视频，不进仓库）
+01-参考视频/

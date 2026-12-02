@@ -1,0 +1,104 @@
+/* ─────────────  Ammo 展区：玻璃箱舞台  ───────────── */
+
+.ammo-stage {
+  position: absolute;
+  inset: 0;
+}
+.ammo-stage__gl {
+  position: absolute;
+  inset: 0;
+}
+.ammo-stage__gl canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 四角压暗，让箱子从黑里浮出来 */
+.ammo-stage__vig {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(118% 92% at 50% 44%, transparent 38%, rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, transparent 22%, transparent 74%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.ammo-boot {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  transition: opacity 700ms var(--ease-out, ease-out);
+  pointer-events: none;
+}
+.ammo-boot i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ammo-boot-pulse 1.2s ease-in-out infinite;
+}
+.ammo-boot[data-state='live'] {
+  opacity: 0;
+}
+.ammo-boot[data-state='fail'] {
+  opacity: 1;
+  color: var(--text-2);
+}
+.ammo-boot[data-state='fail'] i {
+  animation: none;
+}
+@keyframes ammo-boot-pulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 右上读数：标签 + 定宽数字，切换时列宽不跳 */
+.ammo-hud {
+  display: grid;
+  gap: 0.32rem;
+}
+.ammo-hud__row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  justify-content: flex-end;
+}
+.ammo-hud__k {
+  color: var(--text-3);
+  letter-spacing: 0.08em;
+}
+.ammo-hud__v {
+  min-width: 5.2ch;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ammo-dock__sep {
+  width: 1px;
+  height: 16px;
+  margin-inline: 0.15rem;
+  background: rgba(255, 255, 255, 0.16);
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .ammo-boot {
+    display: none;
+  }
+  .ammo-stage__vig {
+    background: radial-gradient(140% 100% at 50% 44%, transparent 46%, rgba(0, 0, 0, 0.45) 100%);
+  }
+}

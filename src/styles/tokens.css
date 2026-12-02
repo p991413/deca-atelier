@@ -1,0 +1,79 @@
+/* ─────────────────────────────────────────────────────────────
+   DECA — shell tokens
+   The gallery is monochrome on purpose: all chroma lives inside
+   the exhibits. The only sanctioned colour in the chrome is the
+   ten-swatch spectrum band.
+   ───────────────────────────────────────────────────────────── */
+
+@font-face {
+  font-family: 'General Sans';
+  src: url('/fonts/general-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('/fonts/general-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('/fonts/general-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'General Sans';
+  src: url('/fonts/general-sans-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+  font-weight: 100 700;
+  font-display: swap;
+}
+
+:root {
+  /* type */
+  --font-ui: 'General Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'Times New Roman', serif;
+
+  --fs-mega: clamp(3.4rem, 8.4vw, 8.2rem);
+  --fs-display: clamp(2.6rem, 5.4vw, 4.6rem);
+  --fs-h1: clamp(2rem, 3.6vw, 3.1rem);
+  --fs-h2: clamp(1.5rem, 2.1vw, 1.9rem);
+  --fs-h3: 1.18rem;
+  --fs-body: 1rem;
+  --fs-small: 0.875rem;
+  --fs-micro: 0.75rem;
+
+  /* shell ink */
+  --ink-0: #000000;
+  --ink-1: #060607;
+  --ink-2: #0c0c0e;
+  --ink-3: #141416;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --text: #f4f4f6;
+  --text-2: rgba(244, 244, 246, 0.62);
+  --text-3: rgba(244, 244, 246, 0.36);
+
+  /* rhythm */
+  --gutter: clamp(1.25rem, 4vw, 5.5rem);
+  --page-max: 1440px;
+  --nav-h: 64px;
+  --radius-pill: 999px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 240ms;
+  --dur-2: 480ms;
+  --dur-3: 900ms;
+
+  color-scheme: dark;
+}

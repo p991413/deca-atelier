@@ -1,0 +1,402 @@
+/* ─────────────────────────────────────────────
+   06 · 冰白 + 灰蓝 + 柠檬黄 — 轻量化数据分析
+   ice-white base · white cards · grey-blue hairlines
+   lemon is a punctuation mark, never a surface
+   ───────────────────────────────────────────── */
+
+.s6 {
+  --s6-line: color-mix(in srgb, var(--p-support) 46%, transparent);
+  --s6-line-soft: color-mix(in srgb, var(--p-support) 26%, transparent);
+  --s6-wash: color-mix(in srgb, var(--p-support) 16%, transparent);
+
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--p-text);
+  letter-spacing: var(--p-track);
+}
+
+.s6 *,
+.s6 *::before,
+.s6 *::after { box-sizing: border-box; }
+
+/* ── 1 · 查询条 ─────────────────────────────── */
+
+.s6-query {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 9px 0 18px;
+  background: var(--p-surface);
+  border: 1px solid var(--s6-line);
+  border-radius: calc(var(--p-radius) * 0.95);
+  transition: box-shadow 200ms, border-color 200ms;
+}
+.s6-query:focus-within {
+  border-color: color-mix(in srgb, var(--p-support) 80%, var(--p-text));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-accent) 24%, transparent);
+}
+
+.s6-query__icon { flex: 0 0 auto; }
+
+.s6-query__input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  color: var(--p-text);
+  background: transparent;
+  font-size: 0.92rem;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+}
+.s6-query__input:focus { outline: none; }
+
+.s6-query__hint {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  color: var(--p-text3);
+  font-variant-numeric: tabular-nums;
+}
+
+.s6-run {
+  flex: 0 0 auto;
+  height: 38px;
+  padding: 0 21px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--p-on-accent);
+  background: var(--p-accent);
+  border-radius: calc(var(--p-radius) * 0.5);
+  transition: filter 180ms, transform 180ms;
+}
+.s6-run:hover { filter: brightness(1.04); transform: translateY(-1px); }
+
+/* ── 卡片 ───────────────────────────────────── */
+
+.s6-card {
+  min-width: 0;
+  padding: 20px 22px 16px;
+  background: var(--p-surface);
+  border: 1px solid var(--s6-line);
+  border-radius: var(--p-radius);
+}
+
+/* ── 2 · 主图 ───────────────────────────────── */
+
+.s6-chart__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.s6-chart__titles h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.s6-chart__titles h3 span {
+  font-size: 0.66rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--p-text3);
+}
+.s6-chart__titles p {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: var(--p-text3);
+}
+
+.s6-chart__stats {
+  display: flex;
+  gap: 30px;
+}
+.s6-chart__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.s6-chart__stats span {
+  font-size: 0.65rem;
+  color: var(--p-text3);
+  letter-spacing: 0.02em;
+}
+.s6-chart__stats b {
+  font-size: 0.98rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.s6-chart__stats b[data-tone='up'] {
+  color: color-mix(in srgb, var(--p-ok) 74%, var(--p-text));
+}
+
+.s6-legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 0.66rem;
+  color: var(--p-text3);
+}
+.s6-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.s6-legend__item i {
+  width: 15px;
+  height: 0;
+  border-top: 2px solid var(--p-text);
+}
+.s6-legend__item i[data-kind='dash'] {
+  border-top: 1.5px dashed color-mix(in srgb, var(--p-text) 32%, transparent);
+}
+
+.s6-plot {
+  margin-top: 4px;
+  min-width: 0;
+}
+.s6-svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.s6-tick {
+  font-family: var(--font-mono);
+  fill: var(--p-text3);
+  letter-spacing: 0;
+}
+
+.s6-anno__date {
+  font-family: var(--font-mono);
+  fill: var(--p-text3);
+}
+.s6-anno__text {
+  fill: var(--p-text);
+  font-weight: 500;
+}
+
+.s6-chart__foot {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--s6-line-soft);
+  font-size: 0.66rem;
+  color: var(--p-text3);
+}
+
+/* ── 3 · 渠道占比 + 4 · 对比表 ─────────────── */
+
+.s6-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+}
+
+.s6-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.s6-block__head h3 {
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.s6-block__head span {
+  font-size: 0.68rem;
+  color: var(--p-text3);
+}
+
+.s6-stack {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--s6-wash);
+}
+.s6-stack i {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.s6-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.s6-bar {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.s6-bar__name {
+  font-size: 0.78rem;
+  color: var(--p-text2);
+  white-space: nowrap;
+}
+.s6-bar__track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--s6-wash);
+  overflow: hidden;
+}
+.s6-bar__track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+.s6-bar__val {
+  font-size: 0.78rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--p-text);
+}
+
+/* 同一族的灰蓝梯度：排名越靠前越实 */
+.s6-stack i[data-rank='1'],
+.s6-bar__track i[data-rank='1'] { background: color-mix(in srgb, var(--p-text) 74%, var(--p-base)); }
+.s6-stack i[data-rank='2'],
+.s6-bar__track i[data-rank='2'] { background: color-mix(in srgb, var(--p-text) 46%, var(--p-base)); }
+.s6-stack i[data-rank='3'],
+.s6-bar__track i[data-rank='3'] { background: color-mix(in srgb, var(--p-support) 86%, var(--p-base)); }
+.s6-stack i[data-rank='4'],
+.s6-bar__track i[data-rank='4'] { background: color-mix(in srgb, var(--p-support) 62%, var(--p-base)); }
+.s6-stack i[data-rank='5'],
+.s6-bar__track i[data-rank='5'] { background: color-mix(in srgb, var(--p-support) 38%, var(--p-base)); }
+
+.s6-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.s6-table th {
+  padding: 0 0 9px;
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-align: left;
+  color: var(--p-text3);
+  border-bottom: 1px solid var(--s6-line);
+}
+.s6-table td {
+  padding: 11px 0;
+  font-size: 0.82rem;
+  border-bottom: 1px solid var(--s6-line-soft);
+}
+.s6-table tr:last-child td { border-bottom: 0; padding-bottom: 4px; }
+
+.s6-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.s6-table td[data-tone='up'] { color: color-mix(in srgb, var(--p-ok) 70%, var(--p-text)); }
+.s6-table td[data-tone='down'] { color: color-mix(in srgb, var(--p-bad) 62%, var(--p-text)); }
+
+/* ── 5 · 洞察卡 ─────────────────────────────── */
+
+.s6-insights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  min-width: 0;
+}
+
+.s6-insight {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 17px 20px 16px;
+  background: var(--p-surface);
+  border: 1px solid var(--s6-line-soft);
+  border-radius: var(--p-radius);
+}
+
+.s6-insight__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.s6-insight__kicker {
+  font-size: 0.66rem;
+  letter-spacing: 0.05em;
+  color: var(--p-text2);
+}
+.s6-insight__src {
+  font-size: 0.64rem;
+  color: var(--p-text3);
+}
+
+.s6-insight p {
+  max-width: 40ch;
+  font-size: 0.85rem;
+  line-height: 1.68;
+  color: var(--p-text);
+}
+
+.s6-insight__foot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+}
+.s6-insight__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--p-accent);
+  transform: translateY(-3px);
+}
+.s6-insight__foot b {
+  font-size: 1.34rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.s6-insight__foot span {
+  font-size: 0.68rem;
+  color: var(--p-text3);
+}
+
+/* ── 窄屏 ───────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .s6 { gap: 16px; }
+  .s6-row,
+  .s6-insights { grid-template-columns: minmax(0, 1fr); }
+  .s6-card { padding: 18px 18px 14px; }
+  .s6-chart__stats { gap: 20px; }
+  .s6-query__hint { display: none; }
+}
+
+@media (max-width: 600px) {
+  .s6-query { height: auto; padding: 10px 10px 10px 14px; flex-wrap: wrap; }
+  .s6-query__input { flex: 1 1 60%; font-size: 0.86rem; }
+  .s6-run { margin-left: auto; }
+  .s6-chart__stats { gap: 16px; }
+  .s6-chart__stats b { font-size: 0.9rem; }
+  .s6-bar { grid-template-columns: 66px minmax(0, 1fr) 44px; gap: 9px; }
+}

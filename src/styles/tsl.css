@@ -1,0 +1,2 @@
+/* tsl textures exhibit — the stage is a WebGPU/WebGL canvas */
+.ex-stage:has(canvas) { background: #000; }

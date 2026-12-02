@@ -1,0 +1,641 @@
+/* ─────────────────────────────────────────────────────────────
+   Anime.js exhibit · two interface animations on one timeline
+   A 结算成功 (progress → count → check → receipt)
+   B 报表生长 (bars → line → axis → peak → breathe)
+   ───────────────────────────────────────────────────────────── */
+
+.ax {
+  --ax-accent: #ffb86b;
+  --ax-hair: rgba(255, 255, 255, 0.12);
+  --ax-hair-2: rgba(255, 255, 255, 0.06);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text);
+}
+
+/* ── stage split ─────────────────────────────────────────── */
+
+.ax-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+}
+.ax-div {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.16) 6%,
+    rgba(255, 255, 255, 0.16) 94%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.ax-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.95rem clamp(0.9rem, 1.9vw, 1.9rem) 0.8rem;
+}
+.ax-pane::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(62% 52% at 50% 52%, rgba(255, 184, 107, 0.032), transparent 72%);
+}
+
+.ax-pane__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--ax-hair-2);
+}
+.ax-pane__t {
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: var(--text);
+}
+.ax-pane__t em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  color: var(--text-3);
+  margin-left: 0.55rem;
+  vertical-align: 0.05em;
+}
+.ax-pane__d {
+  margin-left: auto;
+  font-size: 0.6rem;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* ── A · 结算成功 ────────────────────────────────────────── */
+
+.ax-a-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1.1rem, 2.8vw, 2.6rem);
+  padding-top: 0.7rem;
+}
+.ax-a-ringwrap {
+  position: relative;
+  width: clamp(158px, 22vw, 296px);
+  max-width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.ax-a-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ax-a-glow,
+.ax-a-arcwrap {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ax-a-glow {
+  opacity: 0;
+}
+.ax-a-ticks circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 4;
+}
+.ax-a-ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 1;
+}
+.ax-a-arc {
+  fill: none;
+  stroke: var(--ax-accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(255, 184, 107, 0.32));
+}
+.ax-a-disc {
+  fill: rgba(255, 184, 107, 0.1);
+  stroke: rgba(255, 184, 107, 0.34);
+  stroke-width: 1;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ax-a-check {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ax-a-core {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  place-content: center;
+  align-items: baseline;
+  pointer-events: none;
+}
+.ax-a-num {
+  font-family: var(--font-mono);
+  font-size: clamp(1.4rem, 2.1vw, 2.1rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: #fff;
+  width: 2.35ch;
+  text-align: right;
+}
+.ax-a-pct {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: rgba(244, 244, 246, 0.42);
+  margin-left: 0.22rem;
+}
+
+.ax-a-receipt {
+  flex: 0 0 auto;
+  min-width: 0;
+  opacity: 0;
+}
+.ax-a-amt {
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+  color: rgba(244, 244, 246, 0.66);
+}
+.ax-a-amt b {
+  display: block;
+  margin-top: 0.4rem;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: clamp(1.02rem, 1.4vw, 1.34rem);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  white-space: nowrap;
+}
+.ax-a-sub {
+  margin-top: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.03em;
+  color: rgba(244, 244, 246, 0.4);
+  white-space: nowrap;
+}
+
+.ax-a-steps {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 1.1rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--ax-hair-2);
+}
+.ax-a-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.02em;
+  color: rgba(244, 244, 246, 0.62);
+  opacity: 0.16;
+}
+.ax-a-step i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(244, 244, 246, 0.55);
+}
+.ax-a-step i[data-accent='on'] {
+  background: var(--ax-accent);
+  box-shadow: 0 0 6px rgba(255, 184, 107, 0.6);
+}
+
+/* ── B · 报表生长 ────────────────────────────────────────── */
+
+.ax-b-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 0.7rem;
+}
+.ax-b-plot {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 15px;
+  column-gap: 6px;
+}
+
+.ax-b-yaxis {
+  position: relative;
+}
+.ax-b-yaxis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ax-b-field {
+  position: relative;
+  overflow: hidden;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ax-b-grid i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.09);
+}
+
+.ax-b-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  transform-origin: 50% 100%;
+}
+.ax-b-cell {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ax-b-bar {
+  display: block;
+  width: 54%;
+  max-width: 30px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 0;
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+  opacity: 0;
+}
+.ax-b-cell:last-child .ax-b-bar {
+  background: rgba(255, 184, 107, 0.1);
+  border-color: rgba(255, 184, 107, 0.58);
+}
+
+.ax-b-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ax-b-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: rgba(244, 244, 246, 0.8);
+  opacity: 0;
+}
+.ax-b-dot--peak {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: var(--ax-accent);
+  box-shadow: 0 0 10px rgba(255, 184, 107, 0.75);
+}
+.ax-b-ping {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 184, 107, 0.9);
+  opacity: 0;
+}
+
+.ax-b-vals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ax-b-val {
+  position: absolute;
+  width: 60px;
+  margin-left: -30px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: rgba(244, 244, 246, 0.52);
+  opacity: 0;
+}
+
+.ax-b-peak {
+  position: absolute;
+  right: calc(12.5% + 10px);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.ax-b-peak span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.03em;
+  color: var(--ax-accent);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.ax-b-xaxis {
+  grid-column: 2;
+  display: flex;
+}
+.ax-b-xaxis span {
+  flex: 1 1 0;
+  text-align: center;
+  font-size: 0.5rem;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+}
+
+.ax-b-foot {
+  flex: 0 0 auto;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--ax-hair-2);
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.08em;
+  color: rgba(244, 244, 246, 0.32);
+}
+
+/* axis labels start hidden, the timeline fades them in */
+.ax-b-plot [data-an='axis'] {
+  opacity: 0;
+}
+
+/* ── console ─────────────────────────────────────────────── */
+
+.ax-console {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--ax-hair);
+  user-select: none;
+}
+
+.ax-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.26rem 0.9rem;
+  padding: 0.48rem clamp(0.85rem, 1.7vw, 1.35rem) 0.2rem;
+}
+
+.ax-grp {
+  display: flex;
+  align-items: center;
+  gap: 0.12rem;
+  min-width: 0;
+}
+.ax-grp__k {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.1em;
+  color: rgba(244, 244, 246, 0.3);
+  margin-right: 0.4rem;
+  white-space: nowrap;
+}
+
+.ax-sep {
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ax-btn {
+  width: 25px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  color: rgba(244, 244, 246, 0.82);
+  transition: color 180ms, border-color 180ms, background 180ms;
+}
+.ax-btn:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.05);
+}
+.ax-btn:active {
+  transform: translateY(0.5px);
+}
+
+.ax-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin-left: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.ax-clock b {
+  font-weight: 400;
+  color: #fff;
+}
+.ax-clock i {
+  font-style: normal;
+  color: rgba(244, 244, 246, 0.22);
+}
+.ax-clock span {
+  color: rgba(244, 244, 246, 0.38);
+}
+
+.ax-chip {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.02em;
+  padding: 0.18rem 0.46rem;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: rgba(244, 244, 246, 0.4);
+  white-space: nowrap;
+  transition: color 180ms, border-color 180ms, background 180ms;
+}
+.ax-chip:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.ax-chip[data-on='true'] {
+  color: var(--ax-accent);
+  border-color: rgba(255, 184, 107, 0.45);
+  background: rgba(255, 184, 107, 0.08);
+}
+
+.ax-chip--switch::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 0.42rem;
+  vertical-align: 0.08em;
+  border: 1px solid rgba(244, 244, 246, 0.4);
+}
+.ax-chip--switch[data-on='true']::before {
+  background: var(--ax-accent);
+  border-color: var(--ax-accent);
+  box-shadow: 0 0 6px rgba(255, 184, 107, 0.6);
+}
+
+/* ruler */
+
+.ax-ruler {
+  padding: 0 clamp(0.85rem, 1.7vw, 1.35rem) 0.42rem;
+}
+.ax-ruler__inner {
+  position: relative;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ax-ticks {
+  position: relative;
+  height: 11px;
+}
+.ax-ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.48rem;
+  letter-spacing: 0.02em;
+  color: rgba(244, 244, 246, 0.26);
+  font-variant-numeric: tabular-nums;
+}
+
+.ax-lane {
+  position: relative;
+  height: 13px;
+  margin-top: 1px;
+  background: rgba(255, 255, 255, 0.026);
+}
+.ax-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  overflow: hidden;
+}
+.ax-seg em {
+  display: block;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  line-height: 13px;
+  height: 13px;
+  padding-left: 5px;
+  letter-spacing: 0.02em;
+  color: rgba(244, 244, 246, 0.46);
+  white-space: nowrap;
+}
+
+.ax-head {
+  position: absolute;
+  top: -2px;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--ax-accent);
+  box-shadow: 0 0 10px rgba(255, 184, 107, 0.55);
+  pointer-events: none;
+}
+.ax-head i {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  background: var(--ax-accent);
+}
+
+/* ── toggles that really remove elements ─────────────────── */
+
+.ax[data-grid='off'] .ax-b-grid {
+  display: none;
+}
+.ax[data-labels='off'] .ax-b-val,
+.ax[data-labels='off'] .ax-b-peak,
+.ax[data-labels='off'] .ax-b-yaxis,
+.ax[data-labels='off'] .ax-b-xaxis {
+  display: none;
+}
+
+/* ── responsive ──────────────────────────────────────────── */
+
+@media (max-width: 1080px) {
+  .ax-a-body {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.55rem;
+  }
+  .ax-a-ringwrap {
+    width: min(66%, 232px);
+  }
+  .ax-a-receipt {
+    text-align: center;
+  }
+  .ax-a-amt b {
+    font-size: 1.1rem;
+  }
+  .ax-b-val {
+    font-size: 0.48rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .ax-pane {
+    padding-inline: 0.75rem;
+  }
+  .ax-pane__d {
+    display: none;
+  }
+  .ax-grp__k {
+    font-size: 0.5rem;
+    letter-spacing: 0.06em;
+  }
+  .ax-chip {
+    font-size: 0.56rem;
+    padding: 0.18rem 0.34rem;
+  }
+  .ax-seg em {
+    display: none;
+  }
+}
