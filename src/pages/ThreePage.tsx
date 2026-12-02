@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ExhibitFrame } from '../components/ExhibitFrame';
 import { WaveStage, TunnelStage, MorphStage } from '../components/ThreeStages';
-import { GlobeStage } from '../components/GlobeStage';
+import { GlobeStage, GLOBE_TOTAL } from '../components/GlobeStage';
 import '../styles/three.css';
 
 type Opts = { bloom: number; spin: boolean; dust: boolean };
@@ -247,6 +247,7 @@ export function ThreePage() {
   const [chroma, setChroma] = useState(1);
   const [shape, setShape] = useState<0 | 1 | 2>(1);
   const [globeSpeed, setGlobeSpeed] = useState(1);
+  const [globeDensity, setGlobeDensity] = useState(0.86);
 
   return (
     <ExhibitFrame
@@ -322,18 +323,61 @@ export function ThreePage() {
               </div>
             </section>
 
-            <section className="th-block">
+            <section className="th-block th-block--globe">
               <header className="th-head">
                 <span className="th-head__t">全球航线</span>
-                <span className="th-head__m">20 座城市 · 16 条航线</span>
+                <span className="th-head__m">{GLOBE_TOTAL.cities} 座城市 · {GLOBE_TOTAL.arcs} 条航线 · 夜地球</span>
               </header>
-              <div className="th-stage th-stage--tall"><GlobeStage speed={globeSpeed} /></div>
-              <div className="th-ctrl">
-                <span className="th-ctrl__k">航速</span>
-                {[0.5, 1, 2].map((v) => (
-                  <button key={v} className="th-chip" data-on={globeSpeed === v} onClick={() => setGlobeSpeed(v)}>{v}×</button>
-                ))}
-                <span className="th-hint">拖动地球 → 转到别的半球</span>
+              <div className="th-stage th-stage--tall">
+                <GlobeStage density={globeDensity} speed={globeSpeed} />
+                <div className="globe-tip">拖动旋转 · 滚轮缩放</div>
+              </div>
+
+              <div className="globe-bar">
+                <label className="globe-ctl">
+                  <span className="globe-ctl__k">连线密度</span>
+                  <input
+                    className="globe-range"
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={1}
+                    value={Math.round(globeDensity * 100)}
+                    onChange={(e) => setGlobeDensity(Number(e.target.value) / 100)}
+                    aria-label="连线密度"
+                  />
+                  <b className="globe-ctl__v">{Math.round(globeDensity * 100)}%</b>
+                </label>
+
+                <div className="globe-stats">
+                  <span><b>{Math.max(6, Math.round(6 + globeDensity * (GLOBE_TOTAL.arcs - 6)))}</b> 条连线</span>
+                  <span><b>{Math.max(10, Math.round(10 + globeDensity * (GLOBE_TOTAL.cities - 10)))}</b> 个节点</span>
+                </div>
+
+                <label className="globe-ctl">
+                  <span className="globe-ctl__k">脉冲速度</span>
+                  <input
+                    className="globe-range"
+                    type="range"
+                    min={0.2}
+                    max={3}
+                    step={0.1}
+                    value={globeSpeed}
+                    onChange={(e) => setGlobeSpeed(Number(e.target.value))}
+                    aria-label="脉冲速度"
+                  />
+                  <b className="globe-ctl__v">{globeSpeed.toFixed(1)}×</b>
+                </label>
+
+                <button
+                  className="globe-reset"
+                  onClick={() => {
+                    setGlobeDensity(0.86);
+                    setGlobeSpeed(1);
+                  }}
+                >
+                  重置默认
+                </button>
               </div>
             </section>
           </div>
@@ -355,7 +399,7 @@ export function ThreePage() {
         { k: 'VERTEX', t: '潮汐在 GPU 上算', d: '22,000 个点的位移全在顶点着色器里完成，CPU 每帧只更新一个时间。' },
         { k: 'FRAGMENT', t: '隧道没有几何体', d: '整块画面是一个片元着色器：极坐标 + 噪声 + 色散偏移。' },
         { k: 'MORPH', t: '点云三态插值', d: '每个点带三组坐标，球 / 环结 / 立方之间用一次 mix 完成变形。' },
-        { k: 'ORBIT', t: '航线是大圆弧', d: '两座城市之间抬起一个控制点，二次贝塞尔就是贴着地球飞的一条大圆航线。' },
+        { k: 'ORBIT', t: '航线是大圆弧', d: '两城之间抬起控制点画二次贝塞尔；再用贴球面的窄带渲染——WebGL 线宽恒为 1px，只有条带才能发光。' },
         { k: 'IDLE', t: '离屏即停', d: '每个舞台用 IntersectionObserver 自查，滚出视口就停掉 requestAnimationFrame。' },
         { k: 'INPUT', t: '指针与拖拽', d: '视差、涟漪、旋转都来自同一个指针向量，阻尼不同，手感才不一样。' },
       ]}
