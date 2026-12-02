@@ -163,14 +163,24 @@
 .s1-ring { position: relative; width: 74px; text-align: center; }
 .s1-ring svg { width: 74px; height: 74px; }
 .s1-ring b {
+  /* 与圆环同尺寸的盒子 + 居中：数字和 % 一起落在圆心，不再靠 top 硬凑 */
   position: absolute;
-  top: 31px; left: 0; right: 0;
+  top: 0;
+  left: 50%;
+  width: 74px;
+  height: 74px;
+  margin-left: -37px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 400;
   color: var(--p-text);
+  pointer-events: none;
 }
-.s1-ring b small { font-size: 9px; opacity: 0.5; margin-left: 1px; }
+.s1-ring b small { font-size: 9px; opacity: 0.5; margin-left: 1px; transform: translateY(1px); }
 .s1-ring span { display: block; margin-top: 2px; font-size: 10px; color: var(--p-text3); }
 
 .s1-topo__svg { width: 100%; height: 100%; min-height: 150px; flex: 1; }
