@@ -420,15 +420,21 @@ const ARC_FRAG = `
 const CITY_VERT = `
   uniform float uTime;
   uniform float uPx;
+  uniform vec3 uCenter;
+  uniform float uRadius;
+  uniform float uWave;
   attribute float aPhase;
   attribute float aSize;
   varying float vPulse;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float pulse = 0.66 + 0.34 * sin(uTime * 2.2 + aPhase);
-    vPulse = pulse;
+    // 波前扫过时，节点跟着亮一下——测距线经过的城市会被点到
+    float ang = acos(clamp(dot(normalize(position), normalize(uCenter)), -1.0, 1.0));
+    float boost = exp(-pow((ang - uRadius) / 0.055, 2.0)) * uWave;
+    vPulse = pulse + boost * 1.5;
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = aSize * uPx * (0.72 + pulse * 0.55) * (5.0 / max(-mv.z, 1.0));
+    gl_PointSize = aSize * uPx * (0.72 + pulse * 0.55 + boost * 1.1) * (5.0 / max(-mv.z, 1.0));
   }
 `;
 
@@ -590,7 +596,13 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     cityGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(cityPhase, 1));
     cityGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(citySize, 1));
     const cityMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uPx: { value: Math.min(window.devicePixelRatio, 1.3) } },
+      uniforms: {
+        uTime: { value: 0 },
+        uPx: { value: Math.min(window.devicePixelRatio, 1.3) },
+        uCenter: { value: new THREE.Vector3(0, 0, 1) },
+        uRadius: { value: 0 },
+        uWave: { value: 0 },
+      },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -711,12 +723,15 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
       });
 
 
-    /* ── 双击：一圈淡淡的网格脉冲，铺到约 1/5 球面后淡出 ── */
+    /* ── 双击：星盘测距 ──
+       先在落点打一个经纬十字，再放出三道虚线波前；虚线让波前像仪器刻出来的，
+       而不是一圈发光的气泡。铺到 1/5 球面（0.927 rad）后淡出。 */
     const pulseMat = new THREE.ShaderMaterial({
       uniforms: {
         uCenter: { value: new THREE.Vector3(0, 0, 1) },
         uRadius: { value: 0 },
         uAlpha: { value: 0 },
+        uReticle: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
@@ -730,18 +745,41 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         uniform vec3 uCenter;
         uniform float uRadius;
         uniform float uAlpha;
+        uniform float uReticle;
         varying vec3 vLocal;
+
         void main() {
           vec3 n = normalize(vLocal);
-          float ang = acos(clamp(dot(n, normalize(uCenter)), -1.0, 1.0));
-          if (ang > uRadius + 0.03) discard;
-          // 三圈环形脉冲：跟着前缘一起推进，越靠外越淡
-          float rings = 0.0;
-          rings += exp(-pow((ang - uRadius * 0.52) / 0.011, 2.0)) * 0.85;
-          rings += exp(-pow((ang - uRadius * 0.76) / 0.013, 2.0)) * 0.6;
-          rings += exp(-pow((ang - uRadius * 1.0) / 0.015, 2.0)) * 0.42;
-          float a = rings * uAlpha * 0.5;
-          gl_FragColor = vec4(0.66, 0.87, 1.0, a);
+          vec3 c = normalize(uCenter);
+          float ang = acos(clamp(dot(n, c), -1.0, 1.0));
+          if (ang > uRadius + 0.05) discard;
+
+          // 落点的局部切平面：东向 e，北向 nn
+          vec3 ref = abs(c.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+          vec3 e = normalize(cross(ref, c));
+          vec3 nn = cross(c, e);
+          float az = atan(dot(n, nn), dot(n, e));
+
+          // 虚线波前：一圈 72 段，占空比约 55%
+          float f = fract(az / 6.2831853 * 72.0);
+          float dash = smoothstep(0.40, 0.47, f) * smoothstep(0.97, 0.90, f);
+
+          float w = 0.0042;
+          // 前缘用虚线（仪器刻度），后面的两道是极淡的实线回声
+          float r1 = exp(-pow((ang - uRadius) / (w * 0.72), 2.0)) * dash;
+          float r2 = exp(-pow((ang - uRadius * 0.78) / (w * 0.8), 2.0)) * 0.2;
+          float r3 = exp(-pow((ang - uRadius * 0.56) / (w * 0.8), 2.0)) * 0.11;
+          float wave = r1 + r2 + r3;
+
+          // 锁定十字：过落点的经纬两条发丝线
+          float band = smoothstep(0.012, 0.04, ang) * smoothstep(0.17, 0.11, ang);
+          float mer = exp(-pow(sin(az) / 0.010, 2.0)) * band;
+          float par = exp(-pow(cos(az) / 0.010, 2.0)) * band;
+          float ret = (mer + par) * 0.85;
+
+          float a = wave * uAlpha * 0.66 + ret * uReticle * 0.6;
+          if (a < 0.002) discard;
+          gl_FragColor = vec4(0.70, 0.88, 1.0, a);
         }
       `,
     });
@@ -848,13 +886,19 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         lastPulseT = pt;
         pulseT += pdt / 1.9;
         const tp = Math.min(1, pulseT);
-        const ease = Math.pow(tp, 0.85);
+        const ease = 1 - Math.pow(1 - tp, 2.2);
         // 球冠面积 = 4πR²/5 → cosθ = 0.6 → θ ≈ 0.927 rad
         pulseMat.uniforms.uRadius.value = ease * 0.927;
-        pulseMat.uniforms.uAlpha.value = tp < 0.5 ? 1 : Math.max(0, 1 - (tp - 0.5) / 0.5);
+        pulseMat.uniforms.uAlpha.value = tp < 0.45 ? 1 : Math.max(0, 1 - (tp - 0.45) / 0.55);
+        // 十字在前 0.45 里就收掉，波前接管画面
+        pulseMat.uniforms.uReticle.value = tp < 0.08 ? tp / 0.08 : Math.max(0, 1 - (tp - 0.08) / 0.34);
+        cityMat.uniforms.uCenter.value.copy(pulseMat.uniforms.uCenter.value as THREE.Vector3);
+        cityMat.uniforms.uRadius.value = pulseMat.uniforms.uRadius.value as number;
+        cityMat.uniforms.uWave.value = pulseMat.uniforms.uAlpha.value as number;
         if (tp >= 1) {
           pulseT = 0;
           pulseMesh.visible = false;
+          cityMat.uniforms.uWave.value = 0;
         }
       }
 
