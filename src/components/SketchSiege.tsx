@@ -1,56 +1,56 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import '../styles/sketch.css';
 import { loadAmmo } from '../lib/ammo';
+import '../styles/sketch.css';
 
 /* ─────────────────────────────────────────────────────────────
-   线条素描 · 攻城
-   白线画在纯黑纸面上；每块砖是一个黑面 + 白边的「隐藏线」盒子，
-   所以遮挡关系是真的，3D 感来自透视而不是明暗。
-   砖墙由 Bullet 算，炮弹的初速来自蓄力与仰角。
+   线条素描 · 攻城（v2）
+   白线画在纯黑纸面上；砖块是「黑面 + 白边」的隐藏线盒子。
+   墙体把墙面朝向炮口，炮弹迎面砸进去；命中瞬间炮弹粉碎成线屑，
+   同时顿帧 90ms 给打击感。
    ───────────────────────────────────────────────────────────── */
 
 const STEP = 1 / 60;
 const G = 9.8;
 
-const BRICK = { w: 0.62, h: 0.34, d: 0.52 };
+const BRICK = { thick: 0.5, h: 0.34, w: 0.62 };
 const COLS = 7;
 const ROWS = 8;
-const WALL_CX = -3.9;
-const WALL_BASE_Y = 0.02;
+const WALL_X = -3.0;
+const WALL_Z = -0.5;
 
-const CANNON_PIVOT = new THREE.Vector3(4.35, 0.92, 0);
-const BARREL_LEN = 1.6;
-const MIN_SPEED = 5.6;
-const MAX_SPEED = 10.4;
-const CHARGE_TIME = 1.05; // 秒，长按到满
-const MIN_ANGLE = -8;
-const MAX_ANGLE = 70;
+const CANNON = new THREE.Vector3(5.0, 0.62, -0.5);
+const BARREL_LEN = 1.7;
+const MIN_SPEED = 5.4;
+const MAX_SPEED = 9.2;
+const CHARGE_TIME = 1.05;
+const MIN_ANGLE = -6;
+const MAX_ANGLE = 62;
+const HIT_STOP = 0.11; // 秒
 
 type Vec3 = { x(): number; y(): number; z(): number };
 
-const deg = (r: number) => (r * 180) / Math.PI;
-
-/** 白线材质：一条主材、一条淡材，全场景共用，省 context 与材质数 */
-function lineMats() {
-  return {
-    bright: new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.86 }),
-    mid: new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42 }),
-    faint: new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 }),
-    accent: new THREE.LineBasicMaterial({ color: 0xff6a3d, transparent: true, opacity: 0.9 }),
-    accentFaint: new THREE.LineBasicMaterial({ color: 0xff6a3d, transparent: true, opacity: 0.3 }),
-    fill: new THREE.MeshBasicMaterial({ color: 0x000000 }),
-  };
-}
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function SketchSiege() {
   const host = useRef<HTMLDivElement>(null);
-  const angleRef = useRef<HTMLSpanElement>(null);
-  const chargeRef = useRef<HTMLElement>(null);
-  const brokenRef = useRef<HTMLSpanElement>(null);
-  const shotsRef = useRef<HTMLSpanElement>(null);
-  const flightRef = useRef<HTMLSpanElement>(null);
-  const resetRef = useRef<() => void>(() => {});
+  const [angle, setAngle] = useState(22);
+  const [hardness, setHardness] = useState(0.5);
+
+  const angleRefEl = useRef<HTMLSpanElement>(null);
+  const chargeRefEl = useRef<HTMLElement>(null);
+  const speedRefEl = useRef<HTMLSpanElement>(null);
+  const brokenRefEl = useRef<HTMLSpanElement>(null);
+  const shotsRefEl = useRef<HTMLSpanElement>(null);
+  const fireFill = useRef<HTMLElement>(null);
+  const api = useRef<{ press: () => void; release: () => void; reset: () => void }>({
+    press: () => {},
+    release: () => {},
+    reset: () => {},
+  });
+
+  const params = useRef({ angle, hardness });
+  params.current = { angle, hardness };
 
   useEffect(() => {
     const el = host.current;
@@ -65,393 +65,389 @@ export function SketchSiege() {
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(26, el.clientWidth / el.clientHeight, 0.1, 120);
-    camera.position.set(0.35, 2.55, 11.2);
-    camera.lookAt(-0.85, 1.42, 0);
+    const camera = new THREE.PerspectiveCamera(30, el.clientWidth / el.clientHeight, 0.1, 120);
 
-    // 宽银幕下用垂直 fov 会显得空，按宽高比换算出“刚好装下墙和炮”的距离
+    // 45° 机位：既看得到墙面，也看得到弹道横穿画面
     const fitCamera = () => {
       const aspect = el.clientWidth / el.clientHeight || 2;
+      const portrait = aspect < 1.25;
       const halfH = Math.tan((camera.fov * Math.PI) / 360);
-      const needH = 3.5; // 墙面高度 + 余量
-      const needW = 12.6 / aspect; // 场景宽度 / 宽高比
-      const dist = Math.min(17, Math.max(needH, needW) / (2 * halfH));
-      const dir = new THREE.Vector3(0.02, 0.24, 1).normalize();
-      camera.position.copy(new THREE.Vector3(-0.8, 1.42, 0).addScaledVector(dir, dist));
-      camera.lookAt(-0.8, 1.42, 0);
+      // 竖屏时把机位再拉远一点，并往炮台一侧偏，免得炮身被切掉
+      const radius = portrait ? 7.0 : 5.2;
+      const target = new THREE.Vector3(portrait ? 0.4 : -0.9, portrait ? 1.1 : 1.25, -0.6);
+      const dist = Math.max(9, radius / (halfH * Math.min(1.25, aspect)));
+      const dir = new THREE.Vector3(0.6, 0.22, 0.76).normalize();
+      camera.position.copy(target).addScaledVector(dir, dist);
+      camera.lookAt(target);
     };
     fitCamera();
 
-    const mats = lineMats();
+    /* ── 材质：一套线材，全场景共用 ── */
+    const lineBright = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+    const lineMid = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+    const lineFaint = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.15 });
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const aimMat = new THREE.LineBasicMaterial({ color: 0xff7a45, transparent: true, opacity: 0.85 });
+    const hotLine = new THREE.LineBasicMaterial({ color: 0xffb08a, transparent: true, opacity: 0.95 });
 
-    /* ── 地面：刻度 + 网格，像一张制图纸 ── */
-    const ground: number[] = [];
+    /* ── 地面：刻度 + 网格 ── */
+    const gridPts: number[] = [];
+    for (let x = -9; x <= 13; x += 0.5) gridPts.push(x, 0, -6, x, 0, 9);
+    for (let z = -6; z <= 9; z += 0.5) gridPts.push(-9, 0, z, 13, 0, z);
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+    scene.add(new THREE.LineSegments(gridGeo, lineFaint));
+
+    // 轴线刻度
     const ticks: number[] = [];
-    for (let x = -10; x <= 10; x += 0.5) {
-      ground.push(x, 0, -3.2, x, 0, 3.2);
+    for (let x = -5; x <= 8; x += 1) {
+      const h = x % 5 === 0 ? 0.24 : 0.11;
+      ticks.push(x, 0, 4, x, 0, 4 + h);
     }
-    for (let z = -3; z <= 3; z += 0.75) {
-      ground.push(-10, 0, z, 10, 0, z);
-    }
-    const gGeo = new THREE.BufferGeometry();
-    gGeo.setAttribute('position', new THREE.Float32BufferAttribute(ground, 3));
-    scene.add(new THREE.LineSegments(gGeo, mats.faint));
+    const tickGeo = new THREE.BufferGeometry();
+    tickGeo.setAttribute('position', new THREE.Float32BufferAttribute(ticks, 3));
+    scene.add(new THREE.LineSegments(tickGeo, lineMid));
 
-    for (let x = -8; x <= 8; x += 1) {
-      const h = x % 5 === 0 ? 0.22 : 0.1;
-      ticks.push(x, 0, 3.2, x, 0, 3.2 + h);
-    }
-    const tGeo = new THREE.BufferGeometry();
-    tGeo.setAttribute('position', new THREE.Float32BufferAttribute(ticks, 3));
-    scene.add(new THREE.LineSegments(tGeo, mats.mid));
-
-    // 墙的定位线：制图里的引出线
-    const dim: number[] = [
-      WALL_CX - (COLS * 0.64) / 2, 0.02, 0.9, WALL_CX - (COLS * 0.64) / 2, 0.02, 1.35,
-      WALL_CX + (COLS * 0.64) / 2, 0.02, 0.9, WALL_CX + (COLS * 0.64) / 2, 0.02, 1.35,
-      WALL_CX - (COLS * 0.64) / 2, 0.02, 1.3, WALL_CX + (COLS * 0.64) / 2, 0.02, 1.3,
-    ];
-    const dGeo = new THREE.BufferGeometry();
-    dGeo.setAttribute('position', new THREE.Float32BufferAttribute(dim, 3));
-    scene.add(new THREE.LineSegments(dGeo, mats.faint));
-
-    /* ── 炮台：黑面 + 白边的方块与炮管 ── */
+    /* ── 炮台：底座 + 立柱 + 圆柱炮管 ── */
     const cannon = new THREE.Group();
-    cannon.position.copy(CANNON_PIVOT);
+    cannon.position.copy(CANNON);
     scene.add(cannon);
 
-    const boxWithEdges = (w: number, h: number, d: number, bright = mats.bright) => {
+    const boxWithEdges = (w: number, h: number, d: number, mat = lineBright) => {
       const geo = new THREE.BoxGeometry(w, h, d);
-      const mesh = new THREE.Mesh(geo, mats.fill);
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), bright);
       const g = new THREE.Group();
-      g.add(mesh, edges);
+      g.add(new THREE.Mesh(geo, fillMat));
+      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat));
       return g;
     };
 
-    const base = boxWithEdges(1.15, 0.34, 1.0, mats.mid);
-    base.position.set(0, -0.75, 0);
+    const base = boxWithEdges(1.3, 0.32, 1.15, lineMid);
+    base.position.y = -0.79;
     cannon.add(base);
 
-    const column = boxWithEdges(0.34, 0.62, 0.34, mats.mid);
-    column.position.set(0, -0.27, 0);
+    const column = boxWithEdges(0.34, 0.64, 0.34, lineMid);
+    column.position.y = -0.32;
     cannon.add(column);
 
-    const yoke = boxWithEdges(0.5, 0.5, 0.5);
-    cannon.add(yoke);
-
-    const barrel = new THREE.Group();
-    const barrelBox = boxWithEdges(BARREL_LEN, 0.26, 0.26);
-    barrelBox.position.set(-BARREL_LEN / 2, 0, 0);
-    barrel.add(barrelBox);
-    const muzzleRing = new THREE.LineLoop(
+    // 炮座：短圆柱（轴沿 z）+ 一个正面圆环，不描一圈竖线
+    const yokeGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.42, 24);
+    const yoke = new THREE.Group();
+    yoke.add(new THREE.Mesh(yokeGeo, fillMat));
+    const yokeRing = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(
-        Array.from({ length: 17 }, (_, i) => {
-          const a = (i / 16) * Math.PI * 2;
-          return new THREE.Vector3(-BARREL_LEN, Math.cos(a) * 0.16, Math.sin(a) * 0.16);
+        Array.from({ length: 41 }, (_, i) => {
+          const a = (i / 40) * Math.PI * 2;
+          return new THREE.Vector3(Math.cos(a) * 0.28, Math.sin(a) * 0.28, 0);
         }),
       ),
-      mats.accent,
+      lineBright,
     );
-    barrel.add(muzzleRing);
+    yokeRing.position.z = 0.21;
+    yoke.add(yokeRing);
+    yoke.rotation.x = Math.PI / 2;
+    cannon.add(yoke);
+
+    // 炮管：黑色圆柱 + 手绘式轮廓（两条侧线 + 两个端面圆环）
+    const barrel = new THREE.Group();
+    const R0 = 0.15;
+    const R1 = 0.125;
+    const barrelGeo = new THREE.CylinderGeometry(R1, R0, BARREL_LEN, 20);
+    const barrelMesh = new THREE.Mesh(barrelGeo, fillMat);
+    const barrelInner = new THREE.Group();
+    barrelInner.add(barrelMesh);
+    barrelInner.rotation.z = Math.PI / 2; // 圆柱轴 +y → -x
+    barrelInner.position.x = -BARREL_LEN / 2;
+    barrel.add(barrelInner);
+
+    const ringPoints = (r: number) =>
+      Array.from({ length: 33 }, (_, i) => {
+        const a = (i / 32) * Math.PI * 2;
+        return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0);
+      });
+
+    // 侧线：相机基本侧视，取局部 ±y 两条即可
+    const sideGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, R0, 0), new THREE.Vector3(-BARREL_LEN, R1, 0),
+      new THREE.Vector3(0, -R0, 0), new THREE.Vector3(-BARREL_LEN, -R1, 0),
+    ]);
+    barrel.add(new THREE.LineSegments(sideGeo, lineBright));
+
+    const breechRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPoints(R0)), lineBright);
+    barrel.add(breechRing);
+    // 炮口用暖色圈出来，其余都是白线
+    const tipRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ringPoints(R1)), aimMat);
+    tipRing.position.x = -BARREL_LEN;
+    barrel.add(tipRing);
+
+    // 炮尾：黑色半球把管口封住（不描边，避免一堆竖线）
+    const breech = new THREE.Mesh(new THREE.SphereGeometry(R0 * 0.98, 20, 14), fillMat);
+    breech.position.x = 0.02;
+    barrel.add(breech);
+
     cannon.add(barrel);
 
-    /* ── 弹道预测线（虚线）与落点十字 ── */
+    /* ── 弹道预测 ── */
     const aimGeo = new THREE.BufferGeometry();
-    aimGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 400), 3));
-    const aim = new THREE.LineSegments(aimGeo, mats.accentFaint);
+    aimGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 480), 3));
+    const aim = new THREE.LineSegments(aimGeo, aimMat);
     scene.add(aim);
 
     const crossPts: number[] = [];
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-      crossPts.push(Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12, Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34);
+      crossPts.push(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16, Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42);
     }
     const crossGeo = new THREE.BufferGeometry();
     crossGeo.setAttribute('position', new THREE.Float32BufferAttribute(crossPts, 3));
-    const cross = new THREE.LineSegments(crossGeo, mats.accent);
-    cross.visible = false;
-    scene.add(cross);
+    const cross = new THREE.LineSegments(crossGeo, aimMat);
 
-    const trailGeo = new THREE.BufferGeometry();
-    trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 30), 3));
-    trailGeo.setDrawRange(0, 0);
-    const trail = new THREE.Line(trailGeo, mats.accentFaint);
-    scene.add(trail);
-    const trailPts: THREE.Vector3[] = [];
+    /* ── 碎屑：命中后炮弹炸成线屑 ── */
+    const SHARDS = 34;
+    const shardPos = new Float32Array(SHARDS * 2 * 3);
+    const shardGeo = new THREE.BufferGeometry();
+    shardGeo.setAttribute('position', new THREE.BufferAttribute(shardPos, 3));
+    shardGeo.setDrawRange(0, 0);
+    const shardMat = new THREE.LineBasicMaterial({ color: 0xffc2a2, transparent: true, opacity: 1 });
+    const shards = new THREE.LineSegments(shardGeo, shardMat);
+    scene.add(shards);
+    const shardState = Array.from({ length: SHARDS }, () => ({
+      p: new THREE.Vector3(),
+      v: new THREE.Vector3(),
+      len: 0.1,
+      life: 0,
+    }));
 
-    /* ── 命中闪光（一圈扩散的线） ── */
-    const flashes: { ring: THREE.LineLoop; t: number; pos: THREE.Vector3 }[] = [];
-    for (let i = 0; i < 4; i++) {
-      const pts = Array.from({ length: 25 }, (_, k) => {
-        const a = (k / 24) * Math.PI * 2;
-        return new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
-      });
-      const ring = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0xff6a3d, transparent: true, opacity: 0.9 }),
-      );
-      ring.visible = false;
-      scene.add(ring);
-      flashes.push({ ring, t: 0, pos: new THREE.Vector3() });
-    }
+    /* ── 命中冲击环 ── */
+    const impactRing = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(
+        Array.from({ length: 49 }, (_, i) => {
+          const a = (i / 48) * Math.PI * 2;
+          return new THREE.Vector3(Math.cos(a), Math.sin(a), 0);
+        }),
+      ),
+      new THREE.LineBasicMaterial({ color: 0xffd0b4, transparent: true, opacity: 0 }),
+    );
+    impactRing.visible = false;
+    scene.add(impactRing);
+    let ringLife = 0;
 
-    /* ────────────────────────── 物理 ────────────────────────── */
-    let state = { angle: 24, charging: false, charge: 0, shots: 0, broken: 0, live: false };
-    const bricks: {
-      body: any;
-      mesh: THREE.Group;
-      home: THREE.Vector3;
-      homeQ: THREE.Quaternion;
-      moved: boolean;
-    }[] = [];
-    let projectile: { body: any; mesh: THREE.Group; age: number; hit: boolean } | null = null;
-    let world: any = null;
+    /* ── 物理 ── */
     let A: any = null;
-    let groundBody: any = null;
-    let settled = false;
-    let settleAt = 0;
+    let world: any = null;
     const owned: unknown[] = [];
-
     const track = <T,>(o: T): T => {
       owned.push(o);
       return o;
+    };
+
+    type Brick = { body: any; mesh: THREE.Group; home: THREE.Vector3; moved: boolean };
+    const bricks: Brick[] = [];
+    let projectile: { body: any; mesh: THREE.Group; age: number; hit: boolean } | null = null;
+    let hitStop = 0;
+    let shake = 0;
+    let settled = false;
+    let settleAt = 0;
+
+    const st = { angle: params.current.angle, hardness: params.current.hardness, charging: false, charge: 0, shots: 0, broken: 0, live: false };
+
+    const addBrick = (x: number, y: number, z: number) => {
+      const shape = track(new A.btBoxShape(new A.btVector3(BRICK.thick / 2, BRICK.h / 2, BRICK.w / 2)));
+      const tr = track(new A.btTransform());
+      tr.setIdentity();
+      tr.setOrigin(new A.btVector3(x, y, z));
+      const ms = track(new A.btDefaultMotionState(tr));
+      const inertia = new A.btVector3(0, 0, 0);
+      shape.calculateLocalInertia(0.6, inertia);
+      const ci = track(new A.btRigidBodyConstructionInfo(0.6, ms, shape, inertia));
+      const body = track(new A.btRigidBody(ci));
+      body.setFriction(0.5);
+      body.setRestitution(0.02);
+      body.setDamping(0.1, 0.4);
+      body.setUserIndex(200 + bricks.length);
+      world.addRigidBody(body);
+
+      const mesh = boxWithEdges(BRICK.thick, BRICK.h, BRICK.w);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      bricks.push({ body, mesh, home: new THREE.Vector3(x, y, z), moved: false });
     };
 
     const rebuildWall = () => {
       if (!world || !A) return;
       bricks.forEach((b) => {
         world.removeRigidBody(b.body);
-        b.mesh.parent?.remove(b.mesh);
+        scene.remove(b.mesh);
       });
       bricks.length = 0;
-
-      for (let c = 0; c < COLS; c++) {
-        for (let r = 0; r < ROWS; r++) {
-          const stagger = r % 2 === 0 ? 0 : 0.16;
-          const x = WALL_CX + (c - (COLS - 1) / 2) * 0.64 + stagger;
-          const y = WALL_BASE_Y + BRICK.h / 2 + r * (BRICK.h + 0.005);
-          const z = 0;
-
-          const shape = track(new A.btBoxShape(new A.btVector3(BRICK.w / 2, BRICK.h / 2, BRICK.d / 2)));
-          const tr = track(new A.btTransform());
-          tr.setIdentity();
-          tr.setOrigin(new A.btVector3(x, y, z));
-          const ms = track(new A.btDefaultMotionState(tr));
-          const inertia = new A.btVector3(0, 0, 0);
-          shape.calculateLocalInertia(0.9, inertia);
-          const ci = track(new A.btRigidBodyConstructionInfo(0.9, ms, shape, inertia));
-          const body = track(new A.btRigidBody(ci));
-          body.setFriction(0.72);
-          body.setRestitution(0.02);
-          body.setDamping(0.12, 0.35);
-          body.setUserIndex(100 + c * ROWS + r);
-          world.addRigidBody(body);
-
-          const mesh = boxWithEdges(BRICK.w, BRICK.h, BRICK.d, mats.bright);
-          mesh.position.set(x, y, z);
-          scene.add(mesh);
-          bricks.push({ body, mesh, home: new THREE.Vector3(x, y, z), homeQ: new THREE.Quaternion(), moved: false });
+      for (let r = 0; r < ROWS; r++) {
+        const stagger = r % 2 === 0 ? 0 : 0.16;
+        for (let c = 0; c < COLS; c++) {
+          addBrick(
+            WALL_X,
+            0.02 + BRICK.h / 2 + r * (BRICK.h + 0.004),
+            WALL_Z + (c - (COLS - 1) / 2) * 0.64 + stagger,
+          );
         }
       }
-      state.broken = 0;
-      settled = false;
-      settleAt = performance.now() + 900;
+      settleAt = 0; // 下一次渲染时重新开始计时
+    };
+
+    const muzzlePoint = (angleDeg: number) => {
+      const rad = (angleDeg * Math.PI) / 180;
+      return {
+        dir: new THREE.Vector3(-Math.cos(rad), Math.sin(rad), 0),
+        pos: CANNON.clone().add(new THREE.Vector3(-Math.cos(rad), Math.sin(rad), 0).multiplyScalar(BARREL_LEN)),
+      };
+    };
+
+    const burst = (at: THREE.Vector3) => {
+      shardGeo.setDrawRange(0, SHARDS * 2);
+      shardState.forEach((s, i) => {
+        s.p.copy(at);
+        const a = Math.random() * Math.PI * 2;
+        const r = 0.8 + Math.random() * 3.0;
+        s.v.set(Math.cos(a) * r, 0.8 + Math.random() * 3.0, Math.sin(a) * r * 0.7);
+        s.len = 0.08 + Math.random() * 0.22;
+        s.life = 1;
+        void i;
+      });
+      // 冲击波：命中点附近的砖块额外吃一记冲量（能量还得有去处）
+      const power = 1.3 + st.hardness * 2.6;
+      bricks.forEach((b) => {
+        const t = b.body.getCenterOfMassTransform();
+        const o = t.getOrigin();
+        const dx = o.x() - at.x;
+        const dy = o.y() - at.y;
+        const dz = o.z() - at.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > 1.15 || d < 1e-3) return;
+        const falloff = 1 - d / 1.15;
+        const k = (power * falloff) / d;
+        b.body.activate();
+        b.body.applyCentralImpulse(new A.btVector3(dx * k, dy * k + 1.0 * falloff, dz * k));
+      });
+
+      shardMat.opacity = 1;
+      hitStop = HIT_STOP;
+      shake = 1;
+      ringLife = 1;
+      impactRing.position.copy(at);
+      impactRing.visible = true;
     };
 
     const spawnProjectile = () => {
       if (!world || projectile) return;
-      const dir = new THREE.Vector3(-Math.cos((state.angle * Math.PI) / 180), Math.sin((state.angle * Math.PI) / 180), 0);
-      const muzzle = CANNON_PIVOT.clone().add(dir.clone().multiplyScalar(BARREL_LEN));
-      const speed = MIN_SPEED + state.charge * (MAX_SPEED - MIN_SPEED);
+      const { dir, pos } = muzzlePoint(st.angle);
+      const speed = MIN_SPEED + st.charge * (MAX_SPEED - MIN_SPEED);
+      const mass = 5 + st.hardness * 13;
 
-      const shape = track(new A.btSphereShape(0.17));
+      const shape = track(new A.btSphereShape(0.24));
       const tr = track(new A.btTransform());
       tr.setIdentity();
-      tr.setOrigin(new A.btVector3(muzzle.x, muzzle.y, muzzle.z));
+      tr.setOrigin(new A.btVector3(pos.x, pos.y, pos.z));
       const ms = track(new A.btDefaultMotionState(tr));
       const inertia = new A.btVector3(0, 0, 0);
-      shape.calculateLocalInertia(5, inertia);
-      const ci = track(new A.btRigidBodyConstructionInfo(5, ms, shape, inertia));
+      shape.calculateLocalInertia(mass, inertia);
+      const ci = track(new A.btRigidBodyConstructionInfo(mass, ms, shape, inertia));
       const body = track(new A.btRigidBody(ci));
-      body.setFriction(0.5);
-      body.setRestitution(0.06);
-      body.setDamping(0.02, 0.05);
+      body.setFriction(0.45);
+      body.setRestitution(0.05);
+      body.setDamping(0.01, 0.02);
       body.setUserIndex(999);
       body.setLinearVelocity(new A.btVector3(dir.x * speed, dir.y * speed, 0));
-      body.setAngularVelocity(new A.btVector3(0, 0, -6));
+      body.setAngularVelocity(new A.btVector3(0, 0, -8));
       world.addRigidBody(body);
 
       const mesh = new THREE.Group();
-      const geo = new THREE.IcosahedronGeometry(0.17, 0);
-      mesh.add(new THREE.Mesh(geo, mats.fill));
-      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), mats.accent));
-      mesh.position.copy(muzzle);
+      const geo = new THREE.IcosahedronGeometry(0.24, 0);
+      mesh.add(new THREE.Mesh(geo, fillMat));
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), hotLine));
+      mesh.position.copy(pos);
       scene.add(mesh);
 
       projectile = { body, mesh, age: 0, hit: false };
-      state.shots += 1;
-      trailPts.length = 0;
-      if (shotsRef.current) shotsRef.current.textContent = String(state.shots);
+      st.shots += 1;
     };
 
-    const clearProjectile = () => {
+    const removeProjectile = () => {
       if (!projectile || !world) return;
       world.removeRigidBody(projectile.body);
       projectile.mesh.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
-          o.geometry.dispose();
-        }
+        if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       });
-      projectile.mesh.parent?.remove(projectile.mesh);
+      scene.remove(projectile.mesh);
       projectile = null;
-      trailPts.length = 0;
-      trailGeo.setDrawRange(0, 0);
     };
 
-    /* ── 输入：长按蓄力 + 上下拖动调仰角 ── */
-    let dragStartY = 0;
-    let dragStartAngle = state.angle;
-    const onDown = (e: PointerEvent) => {
-      if (!state.live) return;
-      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      state.charging = true;
-      state.charge = 0;
-      dragStartY = e.clientY;
-      dragStartAngle = state.angle;
-      el.style.cursor = 'grabbing';
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!state.charging) return;
-      const dy = dragStartY - e.clientY; // 往上拖 = 抬高炮口
-      state.angle = Math.max(MIN_ANGLE, Math.min(MAX_ANGLE, dragStartAngle + dy * 0.28));
-    };
-    const onUp = () => {
-      if (!state.charging) return;
-      state.charging = false;
-      el.style.cursor = 'crosshair';
-      if (state.charge > 0.04) spawnProjectile();
-      state.charge = 0;
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp') { state.angle = Math.min(MAX_ANGLE, state.angle + 2); e.preventDefault(); }
-      if (e.key === 'ArrowDown') { state.angle = Math.max(MIN_ANGLE, state.angle - 2); e.preventDefault(); }
-      if (e.code === 'Space' && !state.charging) { state.charging = true; state.charge = 0; e.preventDefault(); }
-      if (e.key === 'r' || e.key === 'R') rebuildWall();
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && state.charging) {
-        state.charging = false;
-        if (state.charge > 0.04) spawnProjectile();
-        state.charge = 0;
-        e.preventDefault();
-      }
-    };
-
-    el.style.cursor = 'crosshair';
-    el.tabIndex = 0;
-    el.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerup', onUp);
-    el.addEventListener('keydown', onKeyDown);
-    el.addEventListener('keyup', onKeyUp);
-
-    /* ── 弹道预测：和物理同一套抛物线 ── */
-    const predict = () => {
-      const dir = new THREE.Vector3(-Math.cos((state.angle * Math.PI) / 180), Math.sin((state.angle * Math.PI) / 180), 0);
-      const speed = MIN_SPEED + state.charge * (MAX_SPEED - MIN_SPEED);
-      const p = CANNON_PIVOT.clone().add(dir.clone().multiplyScalar(BARREL_LEN));
-      const v = dir.clone().multiplyScalar(speed);
-      const pts: THREE.Vector3[] = [p.clone()];
-      const dt = 1 / 90;
-      for (let i = 0; i < 260; i++) {
-        v.y -= G * dt;
-        p.addScaledVector(v, dt);
-        pts.push(p.clone());
-        if (p.y <= 0.05 || p.x < -9) break;
-      }
-      const arr = aimGeo.getAttribute('position') as THREE.BufferAttribute;
-      let n = 0;
-      for (let i = 0; i < pts.length - 1 && n < 396; i += 2) {
-        const a = pts[i];
-        const b = pts[i + 1] ?? a;
-        arr.setXYZ(n++, a.x, a.y, a.z);
-        arr.setXYZ(n++, b.x, b.y, b.z);
-      }
-      aimGeo.setDrawRange(0, n);
-      arr.needsUpdate = true;
-
-      const end = pts[pts.length - 1];
-      cross.position.set(end.x, 0.02, end.z);
-      cross.visible = true;
-    };
-
-    /* ── 命中检测：扫接触流形 ── */
     const checkImpact = () => {
-      if (!projectile || projectile.hit || !world) return;
+      if (!projectile || projectile.hit) return;
       const disp = world.getDispatcher();
       for (let i = 0; i < disp.getNumManifolds(); i++) {
         const man = disp.getManifoldByIndexInternal(i);
         const touch = man.getBody0().getUserIndex() === 999 || man.getBody1().getUserIndex() === 999;
         if (!touch || man.getNumContacts() === 0) continue;
         const cp = man.getContactPoint(0);
-        const pos = cp.get_m_positionWorldOnB();
-        spawnFlash(new THREE.Vector3(pos.x(), pos.y(), pos.z()));
+        const at = new THREE.Vector3(cp.get_m_positionWorldOnB().x(), cp.get_m_positionWorldOnB().y(), cp.get_m_positionWorldOnB().z());
         projectile.hit = true;
+        burst(at);
+        removeProjectile();
         break;
       }
     };
 
-    const spawnFlash = (pos: THREE.Vector3) => {
-      const slot = flashes.find((f) => f.t <= 0) ?? flashes[0];
-      slot.t = 1;
-      slot.pos.copy(pos);
-      slot.ring.position.copy(pos);
-    };
-
-    /* ────────────────────────── 启动 ────────────────────────── */
-    let disposed2 = false;
+    /* ── 启动 ── */
     loadAmmo().then((ammo) => {
-      if (disposed || disposed2) return;
+      if (disposed) return;
       A = ammo;
       const cfg = track(new A.btDefaultCollisionConfiguration());
-      const broadphase = track(new A.btDbvtBroadphase());
+      const bp = track(new A.btDbvtBroadphase());
       const solver = track(new A.btSequentialImpulseConstraintSolver());
-      const dispatcher = track(new A.btCollisionDispatcher(cfg));
-      world = track(new A.btDiscreteDynamicsWorld(dispatcher, broadphase, solver, cfg));
+      const disp = track(new A.btCollisionDispatcher(cfg));
+      world = track(new A.btDiscreteDynamicsWorld(disp, bp, solver, cfg));
       world.setGravity(new A.btVector3(0, -G, 0));
 
-      // 静态地面
-      const gShape = track(new A.btBoxShape(new A.btVector3(14, 0.1, 6)));
+      const gShape = track(new A.btBoxShape(new A.btVector3(20, 0.1, 12)));
       const gTr = track(new A.btTransform());
       gTr.setIdentity();
       gTr.setOrigin(new A.btVector3(0, -0.1, 0));
       const gMs = track(new A.btDefaultMotionState(gTr));
-      const gInertia = new A.btVector3(0, 0, 0);
-      const gCi = track(new A.btRigidBodyConstructionInfo(0, gMs, gShape, gInertia));
-      groundBody = track(new A.btRigidBody(gCi));
-      groundBody.setFriction(0.85);
-      world.addRigidBody(groundBody);
+      const gIn = new A.btVector3(0, 0, 0);
+      const gCi = track(new A.btRigidBodyConstructionInfo(0, gMs, gShape, gIn));
+      const ground = track(new A.btRigidBody(gCi));
+      ground.setFriction(0.9);
+      world.addRigidBody(ground);
 
       rebuildWall();
-      state.live = true;
+      st.live = true;
     }).catch(() => {
-      if (angleRef.current) angleRef.current.textContent = '加载失败';
+      if (angleRefEl.current) angleRefEl.current.textContent = '—';
     });
 
-    resetRef.current = () => {
-      clearProjectile();
-      rebuildWall();
-      state.shots = 0;
-      state.charge = 0;
-      state.charging = false;
-      if (shotsRef.current) shotsRef.current.textContent = '0';
+    api.current = {
+      press: () => {
+        if (!st.live) return;
+        st.charging = true;
+        st.charge = 0;
+      },
+      release: () => {
+        if (!st.charging) return;
+        st.charging = false;
+        if (st.charge > 0.03) spawnProjectile();
+        st.charge = 0;
+      },
+      reset: () => {
+        removeProjectile();
+        rebuildWall();
+        st.shots = 0;
+        st.charge = 0;
+        st.charging = false;
+        shardGeo.setDrawRange(0, 0);
+      },
     };
 
-    /* ────────────────────────── 渲染循环 ────────────────────────── */
+    /* ── 循环 ── */
     let last = performance.now();
     let acc = 0;
-    const clock = new THREE.Clock();
 
     const render = () => {
       raf = requestAnimationFrame(render);
@@ -459,39 +455,71 @@ export function SketchSiege() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
-      // 蓄力
-      if (state.charging) {
-        state.charge = Math.min(1, state.charge + dt / CHARGE_TIME);
-      }
+      st.angle = params.current.angle;
+      st.hardness = params.current.hardness;
 
-      // 炮管姿态
-      const rad = (state.angle * Math.PI) / 180;
+      if (st.charging) st.charge = Math.min(1, st.charge + dt / CHARGE_TIME);
+
+      const rad = (st.angle * Math.PI) / 180;
       barrel.rotation.z = -rad;
-      yoke.rotation.z = -rad * 0.12;
 
-      // 弹道预测只在瞄准时显示
-      if (state.charging) {
-        aim.visible = true;
-        predict();
+      // 弹道预测
+      if (st.charging) {
+        const { dir, pos } = muzzlePoint(st.angle);
+        const speed = MIN_SPEED + st.charge * (MAX_SPEED - MIN_SPEED);
+        const p = pos.clone();
+        const v = dir.clone().multiplyScalar(speed);
+        const pts: THREE.Vector3[] = [p.clone()];
+        const step = 1 / 90;
+        for (let i = 0; i < 240; i++) {
+          v.y -= G * step;
+          p.addScaledVector(v, step);
+          pts.push(p.clone());
+          if (p.y <= 0.03) break;
+        }
+        const arr = aimGeo.getAttribute('position') as THREE.BufferAttribute;
+        let n = 0;
+        for (let i = 0; i < pts.length - 1 && n < 474; i++) {
+          // 实线段 + 空隙：比虚线更清楚
+          const a = pts[i];
+          const b = pts[i + 1];
+          arr.setXYZ(n++, a.x, a.y, a.z);
+          arr.setXYZ(n++, b.x, b.y, b.z);
+          if (i % 3 === 2) {
+            arr.setXYZ(n++, b.x, b.y, b.z);
+            arr.setXYZ(n++, b.x, b.y, b.z);
+          }
+        }
+        aimGeo.setDrawRange(0, n);
+        arr.needsUpdate = true;
+        const end = pts[pts.length - 1];
+        cross.position.set(end.x, 0.02, end.z);
+        cross.visible = true;
+        cross.lookAt(camera.position);
       } else {
-        aim.visible = false;
+        aimGeo.setDrawRange(0, 0);
         cross.visible = false;
       }
 
-      // 物理步进
-      if (world && state.live) {
-        acc += dt;
-        let steps = 0;
-        while (acc >= STEP && steps < 4) {
-          world.stepSimulation(STEP, 0, STEP);
-          checkImpact();
-          acc -= STEP;
-          steps++;
+      // 物理（顿帧期间冻结）
+      if (world && st.live) {
+        if (hitStop > 0) {
+          hitStop -= dt;
+        } else {
+          acc += dt;
+          let steps = 0;
+          while (acc >= STEP && steps < 4) {
+            world.stepSimulation(STEP, 0, STEP);
+            checkImpact();
+            acc -= STEP;
+            steps++;
+          }
         }
       }
 
-      // 砖块镜像 + 破坏统计（先让墙落稳，再记录基准，避免刚体初始微抖被算成破坏）
-      if (!settled && world && performance.now() > settleAt) {
+      // 砖块镜像
+      if (!settled && world && settleAt === 0) settleAt = now + 500;
+      if (!settled && world && now > settleAt) {
         bricks.forEach((b) => {
           const t = b.body.getCenterOfMassTransform();
           const o = t.getOrigin();
@@ -500,6 +528,7 @@ export function SketchSiege() {
         });
         settled = true;
       }
+
       let broken = 0;
       for (const b of bricks) {
         const t = b.body.getCenterOfMassTransform();
@@ -510,56 +539,77 @@ export function SketchSiege() {
         if (!b.moved) {
           const d = b.mesh.position.distanceTo(b.home);
           const tilt = 2 * Math.acos(Math.min(1, Math.abs(q.w())));
-          if (d > 0.16 || tilt > 0.22) b.moved = true;
+          if (d > 0.16 || tilt > 0.2) b.moved = true;
         }
         if (b.moved) broken++;
       }
-      state.broken = broken;
+      st.broken = broken;
 
-      // 投掷物
       if (projectile) {
         const t = projectile.body.getCenterOfMassTransform();
         const o = t.getOrigin();
         projectile.mesh.position.set(o.x(), o.y(), o.z());
-        projectile.mesh.rotation.z += 0.3;
-
-        trailPts.push(projectile.mesh.position.clone());
-        if (trailPts.length > 26) trailPts.shift();
-        const arr = trailGeo.getAttribute('position') as THREE.BufferAttribute;
-        trailPts.forEach((p, i) => arr.setXYZ(i, p.x, p.y, p.z));
-        arr.needsUpdate = true;
-        trailGeo.setDrawRange(0, Math.max(0, trailPts.length - 1));
-
+        projectile.mesh.rotation.z += 0.35;
         projectile.age += dt;
-        if (projectile.age > 7 || projectile.mesh.position.y < -1 || Math.abs(projectile.mesh.position.x) > 13) {
-          clearProjectile();
-        }
+        if (projectile.age > 6 || projectile.mesh.position.y < -1) removeProjectile();
       }
 
-      // 命中闪光
-      flashes.forEach((f) => {
-        if (f.t <= 0) { f.ring.visible = false; return; }
-        f.t = Math.max(0, f.t - dt / 0.42);
-        f.ring.visible = true;
-        const s = 0.18 + (1 - f.t) * 1.5;
-        f.ring.scale.setScalar(s);
-        f.ring.lookAt(camera.position);
-        (f.ring.material as THREE.LineBasicMaterial).opacity = f.t * 0.9;
-      });
+      // 碎屑
+      if (shardGeo.drawRange.count > 0) {
+        let alive = false;
+        shardState.forEach((s, i) => {
+          if (s.life <= 0) {
+            shardPos[i * 6 + 0] = 0; shardPos[i * 6 + 1] = -99; shardPos[i * 6 + 2] = 0;
+            shardPos[i * 6 + 3] = 0; shardPos[i * 6 + 4] = -99; shardPos[i * 6 + 5] = 0;
+            return;
+          }
+          alive = true;
+          s.life -= dt / 1.45;
+          s.v.y -= G * 0.55 * dt;
+          s.p.addScaledVector(s.v, dt);
+          if (s.p.y < 0.02) { s.p.y = 0.02; s.v.y *= -0.32; s.v.x *= 0.7; s.v.z *= 0.7; }
+          shardPos[i * 6 + 0] = s.p.x;
+          shardPos[i * 6 + 1] = s.p.y;
+          shardPos[i * 6 + 2] = s.p.z;
+          shardPos[i * 6 + 3] = s.p.x + s.v.x * s.len * 0.35;
+          shardPos[i * 6 + 4] = s.p.y + s.v.y * s.len * 0.35;
+          shardPos[i * 6 + 5] = s.p.z + s.v.z * s.len * 0.35;
+          s.len = s.len;
+        });
+        (shardGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+        shardMat.opacity = Math.max(0, shardMat.opacity - dt / 1.55);
+        if (!alive || shardMat.opacity <= 0.01) shardGeo.setDrawRange(0, 0);
+      }
+
+      // 冲击环
+      if (ringLife > 0) {
+        ringLife = Math.max(0, ringLife - dt / 0.32);
+        const s2 = 0.25 + (1 - ringLife) * 1.7;
+        impactRing.scale.setScalar(s2);
+        impactRing.lookAt(camera.position);
+        (impactRing.material as THREE.LineBasicMaterial).opacity = ringLife;
+        if (ringLife === 0) impactRing.visible = false;
+      }
+
+      // 镜头震动
+      if (shake > 0) {
+        shake = Math.max(0, shake - dt * 6);
+        const s = shake * 0.05;
+        camera.position.x += (Math.random() - 0.5) * s;
+        camera.position.y += (Math.random() - 0.5) * s;
+      }
 
       // HUD
-      if (angleRef.current) angleRef.current.textContent = `${state.angle.toFixed(0)}°`;
-      if (chargeRef.current) chargeRef.current.style.width = `${state.charge * 100}%`;
-      if (brokenRef.current) brokenRef.current.textContent = `${Math.round((broken / (COLS * ROWS)) * 100)}%`;
-      if (flightRef.current) {
-        // 待发时显示「满蓄力」的数据，蓄力时显示当前值——同一个数，两种读法
-        const speed = state.charging
-          ? MIN_SPEED + state.charge * (MAX_SPEED - MIN_SPEED)
-          : MAX_SPEED;
+      if (angleRefEl.current) angleRefEl.current.textContent = `${st.angle.toFixed(0)}°`;
+      if (chargeRefEl.current) chargeRefEl.current.style.width = `${st.charge * 100}%`;
+      if (fireFill.current) fireFill.current.style.width = `${st.charge * 100}%`;
+      if (speedRefEl.current) {
+        const speed = st.charging ? MIN_SPEED + st.charge * (MAX_SPEED - MIN_SPEED) : MAX_SPEED;
         const range = (speed * speed * Math.sin(2 * Math.max(rad, 0.02))) / G;
-        flightRef.current.textContent = `${speed.toFixed(1)} m/s · ${range.toFixed(1)} m`;
+        speedRefEl.current.textContent = `${speed.toFixed(1)} m/s · ${range.toFixed(1)} m`;
       }
-      cross.lookAt(camera.position);
+      if (brokenRefEl.current) brokenRefEl.current.textContent = `${Math.round((broken / (COLS * ROWS)) * 100)}%`;
+      if (shotsRefEl.current) shotsRefEl.current.textContent = String(st.shots);
 
       renderer.render(scene, camera);
     };
@@ -577,28 +627,21 @@ export function SketchSiege() {
 
     return () => {
       disposed = true;
-      disposed2 = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
-      el.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      el.removeEventListener('keydown', onKeyDown);
-      el.removeEventListener('keyup', onKeyUp);
-      clearProjectile();
+      removeProjectile();
       bricks.forEach((b) => {
         b.mesh.traverse((o) => {
           if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
         });
       });
-      if (world) {
-        bricks.forEach((b) => world.removeRigidBody(b.body));
-        bricks.length = 0;
-      }
-      owned.forEach((o) => { try { A?.destroy(o); } catch { /* already gone */ } });
-      gGeo.dispose(); tGeo.dispose(); dGeo.dispose();
-      aimGeo.dispose(); crossGeo.dispose(); trailGeo.dispose();
-      Object.values(mats).forEach((m) => m.dispose());
+      if (world) bricks.forEach((b) => world.removeRigidBody(b.body));
+      bricks.length = 0;
+      owned.forEach((o) => { try { A?.destroy(o); } catch { /* gone */ } });
+      [gridGeo, tickGeo, aimGeo, crossGeo, shardGeo].forEach((g) => g.dispose());
+      [lineBright, lineMid, lineFaint, fillMat, aimMat, hotLine, shardMat].forEach((m) => m.dispose());
+      impactRing.geometry.dispose();
+      (impactRing.material as THREE.Material).dispose();
       renderer.dispose();
       el.innerHTML = '';
     };
@@ -611,32 +654,80 @@ export function SketchSiege() {
       <div className="sketch__hud">
         <div className="sketch__cell">
           <span className="sketch__k">仰角</span>
-          <span className="sketch__v" ref={angleRef}>24°</span>
-        </div>
-        <div className="sketch__cell sketch__cell--bar">
-          <span className="sketch__k">蓄力</span>
-          <span className="sketch__bar"><i ref={chargeRef} /></span>
+          <span className="sketch__v" ref={angleRefEl}>22°</span>
         </div>
         <div className="sketch__cell">
           <span className="sketch__k">初速 · 射程</span>
-          <span className="sketch__v" ref={flightRef}>—</span>
+          <span className="sketch__v" ref={speedRefEl}>—</span>
         </div>
         <div className="sketch__cell">
           <span className="sketch__k">墙体破坏</span>
-          <span className="sketch__v" ref={brokenRef}>0%</span>
+          <span className="sketch__v" ref={brokenRefEl}>0%</span>
         </div>
         <div className="sketch__cell">
           <span className="sketch__k">发射</span>
-          <span className="sketch__v" ref={shotsRef}>0</span>
+          <span className="sketch__v" ref={shotsRefEl}>0</span>
         </div>
       </div>
 
-      <p className="sketch__hint">
-        长按蓄力 · 上下拖动抬起炮口 · 松手发射
-        <span className="sketch__hint-keys">（↑↓ 调角 / 空格蓄力 / R 重建）</span>
-      </p>
+      <div className="sketch__bar">
+        <label className="sketch-ctl">
+          <span className="sketch-ctl__k">投掷物坚硬度</span>
+          <input
+            className="sketch-range"
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(hardness * 100)}
+            onChange={(e) => setHardness(Number(e.target.value) / 100)}
+            aria-label="投掷物坚硬度"
+          />
+          <b className="sketch-ctl__v">{Math.round(hardness * 100)}%</b>
+        </label>
 
-      <button className="sketch__reset" onClick={() => resetRef.current()}>重建墙体</button>
+        <label className="sketch-ctl">
+          <span className="sketch-ctl__k">炮口角度</span>
+          <input
+            className="sketch-range"
+            type="range"
+            min={MIN_ANGLE}
+            max={MAX_ANGLE}
+            step={1}
+            value={angle}
+            onChange={(e) => setAngle(Number(e.target.value))}
+            aria-label="炮口角度"
+          />
+          <b className="sketch-ctl__v">{angle}°</b>
+        </label>
+
+        <button
+          className="sketch-fire"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            api.current.press();
+          }}
+          onPointerUp={() => api.current.release()}
+          onPointerLeave={() => api.current.release()}
+          onKeyDown={(e) => {
+            if (e.code === 'Space' && !e.repeat) {
+              e.preventDefault();
+              api.current.press();
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.code === 'Space') {
+              e.preventDefault();
+              api.current.release();
+            }
+          }}
+        >
+          <span className="sketch-fire__label">长按蓄力 · 松开发射</span>
+          <span className="sketch-fire__fill" ref={fireFill} />
+        </button>
+
+        <button className="sketch-reset" onClick={() => api.current.reset()}>重建墙体</button>
+      </div>
     </div>
   );
 }

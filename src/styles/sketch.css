@@ -1,102 +1,171 @@
 /* ─────────────────────────────────────────────
    线条素描 · 攻城
-   纯黑纸面 + 白线；唯一彩色橙红只出现在「将要发生的事」上。
+   纯黑纸面 + 白线；橙红只出现在「将要发生的事」上。
+   画布不再接管指针，滚动交给页面；交互全在底部控制条。
    ───────────────────────────────────────────── */
 
 .sketch {
   position: relative;
-  height: clamp(420px, 54vh, 580px);
+  display: flex;
+  flex-direction: column;
+  height: clamp(460px, 62vh, 640px);
   border: 1px solid var(--line);
   border-top: 0;
   background: #000;
   overflow: hidden;
-  isolation: isolate;
 }
 
 .sketch__canvas {
-  position: absolute;
-  inset: 0;
-  touch-action: none;
-  outline: none;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  touch-action: pan-y;
 }
-.sketch__canvas:focus-visible { outline: 1px dashed rgba(255, 255, 255, 0.38); outline-offset: -3px; }
 .sketch__canvas canvas { display: block; width: 100%; height: 100%; }
 
-/* HUD：制图纸上的读数，四角留白，不压住画面中心 */
 .sketch__hud {
   position: absolute;
-  top: 1rem;
+  top: 0.95rem;
   left: 1.1rem;
   right: 1.1rem;
   display: flex;
-  gap: 1.8rem;
+  gap: 1.6rem;
   flex-wrap: wrap;
   pointer-events: none;
   font-family: var(--font-mono);
   font-size: 0.6rem;
   letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.36);
+  color: rgba(255, 255, 255, 0.38);
+  z-index: 2;
 }
-.sketch__cell {
-  display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  white-space: nowrap;
-}
+.sketch__cell { display: flex; align-items: baseline; gap: 0.42rem; white-space: nowrap; }
 .sketch__k { color: rgba(255, 255, 255, 0.32); }
 .sketch__v {
   color: rgba(255, 255, 255, 0.92);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
 }
-.sketch__cell--bar { align-items: center; }
+
+/* ── 控制条 ── */
 .sketch__bar {
-  display: block;
-  width: 84px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.14);
   position: relative;
-  overflow: hidden;
-}
-.sketch__bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--sketch-accent, #ff6a3d);
-  transition: width 60ms linear;
-}
-
-.sketch__hint {
-  position: absolute;
-  left: 1.1rem;
-  bottom: 1rem;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.3);
-  pointer-events: none;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(180px, 0.85fr) auto auto;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 0.72rem 0.95rem;
+  border-top: 1px solid var(--line);
+  background: rgba(9, 12, 16, 0.78);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
 }
 
-.sketch__reset {
-  position: absolute;
-  right: 1.1rem;
-  bottom: 0.85rem;
+.sketch-ctl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.4rem;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.sketch-ctl__k {
   font-family: var(--font-mono);
   font-size: 0.6rem;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.sketch-ctl__v {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sketch-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+.sketch-range::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 122, 69, 0.85), rgba(255, 255, 255, 0.16));
+}
+.sketch-range::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.sketch-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #fff2ea;
+  box-shadow: 0 0 0 3px rgba(255, 122, 69, 0.16), 0 0 10px rgba(255, 122, 69, 0.5);
+  transition: transform 160ms var(--ease-out);
+}
+.sketch-range:hover::-webkit-slider-thumb { transform: scale(1.12); }
+.sketch-range::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff2ea;
+}
+
+/* 发射按钮：按住蓄力，底部一条橙红进度 */
+.sketch-fire {
+  position: relative;
+  min-width: 168px;
+  height: 34px;
+  padding: 0 1rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 122, 69, 0.5);
+  color: #ffd9c6;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  background: rgba(255, 122, 69, 0.08);
+  touch-action: manipulation;
+  user-select: none;
+  transition: border-color 200ms var(--ease-out), background 200ms var(--ease-out);
+}
+.sketch-fire:hover { border-color: rgba(255, 122, 69, 0.9); background: rgba(255, 122, 69, 0.14); }
+.sketch-fire:active { transform: translateY(1px); }
+.sketch-fire__label { position: relative; z-index: 2; }
+.sketch-fire__fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 0;
+  background: #ff7a45;
+  box-shadow: 0 0 10px rgba(255, 122, 69, 0.8);
+}
+
+.sketch-reset {
+  height: 34px;
+  padding: 0 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
   letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 5px 10px;
-  background: rgba(0, 0, 0, 0.4);
   transition: color 180ms var(--ease-out), border-color 180ms var(--ease-out);
 }
-.sketch__reset:hover {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.42);
-}
-.sketch__reset:focus-visible { outline: 1px solid var(--sketch-accent, #ff6a3d); outline-offset: 2px; }
+.sketch-reset:hover { color: #fff; border-color: rgba(255, 255, 255, 0.42); }
+.sketch-fire:focus-visible,
+.sketch-reset:focus-visible { outline: 1px solid #ff7a45; outline-offset: 2px; }
 
 /* 区块外壳 */
 .sketch-block { margin-top: 1.2rem; }
@@ -109,6 +178,7 @@
   border: 1px solid var(--line);
   border-bottom: 0;
   background: #000;
+  flex-wrap: wrap;
 }
 .sketch-block__t { font-size: 0.86rem; letter-spacing: -0.01em; }
 .sketch-block__m {
@@ -126,13 +196,18 @@
   max-width: 78ch;
 }
 
-.sketch__hint-keys { color: rgba(255, 255, 255, 0.24); }
+@media (max-width: 900px) {
+  .sketch { height: clamp(430px, 70vh, 620px); }
+  .sketch__bar {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 0.65rem;
+  }
+  .sketch-fire { min-width: 0; width: 100%; }
+  .sketch-reset { width: 100%; }
+}
 
-@media (max-width: 760px) {
-  .sketch { height: 400px; }
-  .sketch__hint-keys { display: none; }
-  .sketch__hud { gap: 1rem 1.2rem; font-size: 0.54rem; }
+@media (max-width: 560px) {
+  .sketch__bar { grid-template-columns: 1fr; }
+  .sketch__hud { gap: 0.9rem 1.1rem; font-size: 0.54rem; }
   .sketch__v { font-size: 0.66rem; }
-  .sketch__hint { right: 1.1rem; bottom: 2.9rem; font-size: 0.54rem; line-height: 1.6; }
-  .sketch__reset { bottom: 0.7rem; }
 }

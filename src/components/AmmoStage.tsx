@@ -311,6 +311,8 @@ export function AmmoStage(props: AmmoStageProps) {
       controls.enableDamping = true;
       controls.dampingFactor = 0.075;
       controls.enablePan = false;
+      // 滚轮默认交给页面滚动，只有按住 ⌘/Ctrl 才缩放箱体
+      controls.enableZoom = false;
       controls.rotateSpeed = 0.62;
       controls.zoomSpeed = 0.65;
       controls.minDistance = 10.5;
@@ -835,6 +837,16 @@ export function AmmoStage(props: AmmoStageProps) {
       };
 
       const el = gl.domElement;
+      const onWheel = (ev: WheelEvent) => {
+        if (!(ev.ctrlKey || ev.metaKey)) return;
+        ev.preventDefault();
+        const off = camera.position.clone().sub(controls.target);
+        const dist = off.length();
+        const next = Math.min(controls.maxDistance, Math.max(controls.minDistance, dist * (1 + Math.sign(ev.deltaY) * 0.09)));
+        camera.position.copy(controls.target).add(off.setLength(next));
+        controls.update();
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
       el.addEventListener('pointerdown', onPointerDown);
       el.addEventListener('pointermove', onPointerMove);
       el.addEventListener('pointerup', onPointerUp);
@@ -1157,6 +1169,7 @@ export function AmmoStage(props: AmmoStageProps) {
         ro?.disconnect();
         ro = null;
         el.removeEventListener('pointerdown', onPointerDown);
+        el.removeEventListener('wheel', onWheel);
         el.removeEventListener('pointermove', onPointerMove);
         el.removeEventListener('pointerup', onPointerUp);
         controls.dispose();
