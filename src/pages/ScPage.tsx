@@ -88,6 +88,10 @@ export function ScPage() {
   const pickTune = useCallback((v: ScTuneId) => {
     setTune(v);
     api.current?.setTune(v);
+    // 每首曲子自带一个合适的默认速度：卡农 110，落泪 140（原曲约 136）
+    const bpmFor = v === 'song' ? 140 : 110;
+    setBpm(bpmFor);
+    api.current?.setBpm(bpmFor);
   }, []);
 
   const toggleReverb = useCallback(() => {
@@ -102,7 +106,7 @@ export function ScPage() {
       index="07"
       title="声音合成"
       latin="SuperCollider"
-      lead="声音不是素材，是算出来的波形：默认这条卡农，D 大调八个和弦走两轮（约 26 秒），旋律与和声都由振荡器实时合成。"
+      lead="声音不是素材，是算出来的波形：默认这条卡农按八段推进（约 1 分 45 秒），声部一层层加进来，全部由振荡器实时合成。"
       meta={[
         { k: '曲目', v: '卡农' },
         { k: '音色', v: '3 组' },

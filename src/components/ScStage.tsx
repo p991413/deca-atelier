@@ -62,65 +62,134 @@ export type ScTune = {
   id: ScTuneId;
   label: string;
   note: string;
-  /** 一轮多少步（每步 1/8 音符） */
+  /** 每段多少步（一步 = 1/8 音符） */
   steps: number;
-  pattern: readonly (readonly Hit[])[];
-  /** 卷帘标尺上的和弦标记（按步位置） */
-  chords?: readonly { at: number; name: string }[];
+  /** 整首曲子按段推进，每段是一张 24/48 步的谱 */
+  sections: readonly (readonly (readonly Hit[])[])[];
+  /** 每段卷帘标尺上的和弦标记 */
+  chords: readonly { at: number; name: string }[];
 };
 
-/* ── 卡农：D–A–Bm–F#m–G–D–G–A，每个和弦 6 步，两轮（第二轮的旋律换个走向） ── */
-const CANON_CHORDS = ['D', 'A', 'Bm', 'F#m', 'G', 'D', 'G', 'A'] as const;
-const CANON_BLOCKS: { bass: number; chord: [number, number]; mel: number }[] = [
-  { bass: 0, chord: [2, 4], mel: 7 },
-  { bass: 4, chord: [6, 1], mel: 6 },
-  { bass: 5, chord: [7, 2], mel: 5 },
-  { bass: 2, chord: [4, 6], mel: 4 },
-  { bass: 3, chord: [5, 7], mel: 3 },
-  { bass: 0, chord: [2, 4], mel: 2 },
-  { bass: 3, chord: [5, 7], mel: 3 },
-  { bass: 4, chord: [6, 1], mel: 4 },
+/* ── 卡农：D–A–Bm–F#m–G–D–G–A，每个和弦 6 步；八段层层加声部 ── */
+const BASS = [0, 4, 5, 2, 3, 0, 3, 4];              // D3 A3 B3 F#3 G3 D3 G3 A3
+const CHORD: [number, number][] = [
+  [2, 4], [6, 1], [7, 2], [4, 6], [5, 7], [2, 4], [5, 7], [6, 1],
 ];
+const CANON_CHORDS = ['D', 'A', 'Bm', 'F#m', 'G', 'D', 'G', 'A'] as const;
+const SUBJECT = [7, 6, 5, 4, 3, 2, 3, 4];           // D4 C#4 B3 A3 G3 F#3 G3 A3
+const SUBJECT_LOW = [4, 2, 0, 6, 5, 4, 5, 6];       // 主题低三度
 
-function buildCanon(): Hit[][] {
+type Block = [Hit[], Hit[], Hit[], Hit[], Hit[], Hit[]];
+
+/** 把「每小节 8 个和弦的事件表」拼成一段 */
+function buildSection(fill: (i: number) => Block): Hit[][] {
   const out: Hit[][] = [];
-  for (let cycle = 0; cycle < 2; cycle += 1) {
-    CANON_BLOCKS.forEach((b, i) => {
-      const mel = cycle === 0 ? b.mel : ([2, 1, 0, 2, 3, 4, 3, 2][i] ?? b.mel);
-      // 一个和弦铺 6 步：根音 – 内声 – 旋律 – 内声 – 内声+根 – 旋律
-      out.push([[b.bass, 0.95]]);
-      out.push([[b.chord[0], 0.52], [b.chord[1], 0.46]]);
-      out.push([[mel, 0.72]]);
-      out.push([[b.chord[0], 0.5]]);
-      out.push([[b.chord[1], 0.5], [b.bass, 0.55]]);
-      out.push([[mel, 0.62], [b.chord[0], 0.4]]);
-    });
-  }
+  for (let i = 0; i < 8; i += 1) out.push(...fill(i));
   return out;
 }
 
-/* ── 《我真的特别爱你》：从音轨里抽出的主旋律动机，Bb 大调移调到 D ── */
-function buildSong(): Hit[][] {
-  // 8 个 6 步的乐句块：D | A | Bm | G | D | A | Bm | G
-  const blocks: { bass: number; chord: [number, number]; mel: number[] }[] = [
-    { bass: 0, chord: [2, 4], mel: [4, 5, 6, 7] },      // D : A B C# D
-    { bass: 4, chord: [6, 1], mel: [6, 5, 4] },         // A : C# B A
-    { bass: 5, chord: [7, 2], mel: [5, 6, 7] },         // Bm: B C# D
-    { bass: 3, chord: [5, 7], mel: [6, 5, 4, 2] },      // G : C# B A F#
-    { bass: 0, chord: [2, 4], mel: [7, 6, 5, 4] },      // D
-    { bass: 4, chord: [6, 1], mel: [5, 4, 2] },         // A
-    { bass: 5, chord: [7, 2], mel: [4, 5, 6] },         // Bm
-    { bass: 3, chord: [5, 7], mel: [7, 6, 5, 4] },      // G
-  ];
+const SECTIONS: Hit[][][] = [
+  // 1 · 序：只有低音与内声
+  buildSection((i) => [
+    [[BASS[i], 0.9]],
+    [],
+    [[CHORD[i][0], 0.42], [CHORD[i][1], 0.36]],
+    [],
+    [[BASS[i], 0.62]],
+    [],
+  ]),
+  // 2 · 主题一进入
+  buildSection((i) => [
+    [[BASS[i], 0.92]],
+    [[CHORD[i][0], 0.4]],
+    [[SUBJECT[i], 0.8]],
+    [],
+    [[CHORD[i][1], 0.46], [BASS[i], 0.5]],
+    [[SUBJECT[i], 0.55]],
+  ]),
+  // 3 · 第二声部：低三度主题叠在主题一上
+  buildSection((i) => [
+    [[BASS[i], 0.95]],
+    [[SUBJECT_LOW[i], 0.6], [CHORD[i][0], 0.4]],
+    [[SUBJECT[i], 0.78], [CHORD[i][1], 0.38]],
+    [],
+    [[SUBJECT_LOW[i], 0.5], [BASS[i], 0.55]],
+    [[SUBJECT[i], 0.5]],
+  ]),
+  // 4 · 八分跑动
+  buildSection((i): Block => {
+    const c = CHORD[i];
+    return [
+      [[BASS[i], 0.88], [c[0], 0.4]],
+      [[c[0], 0.5], [BASS[i], 0.38]],
+      [[c[1], 0.5]],
+      [[c[0], 0.44]],
+      [[c[1], 0.5], [BASS[i], 0.42]],
+      [[SUBJECT[i], 0.58]],
+    ];
+  }),
+  // 5 · 三声部齐奏
+  buildSection((i) => [
+    [[BASS[i], 0.95], [CHORD[i][0], 0.5]],
+    [[CHORD[i][1], 0.55]],
+    [[SUBJECT[i], 0.82], [CHORD[i][0], 0.45]],
+    [[SUBJECT_LOW[i], 0.55]],
+    [[CHORD[i][1], 0.55], [BASS[i], 0.6]],
+    [[SUBJECT[i], 0.6], [SUBJECT_LOW[i], 0.45]],
+  ]),
+  // 6 · 变奏：旋律上移，低音走切分
+  buildSection((i) => [
+    [[BASS[i], 0.9]],
+    [[SUBJECT[i], 0.55], [CHORD[i][1], 0.4]],
+    [[BASS[i], 0.45]],
+    [[SUBJECT_LOW[i], 0.66], [CHORD[i][0], 0.42]],
+    [[CHORD[i][1], 0.5], [SUBJECT[i], 0.5]],
+    [[CHORD[i][0], 0.42]],
+  ]),
+  // 7 · 再现：主题回到最高声部，伴奏加密
+  buildSection((i) => [
+    [[BASS[i], 0.98], [CHORD[i][0], 0.5]],
+    [[CHORD[i][1], 0.5], [SUBJECT[i], 0.5]],
+    [[SUBJECT[i], 0.85]],
+    [[CHORD[i][0], 0.5], [SUBJECT_LOW[i], 0.5]],
+    [[CHORD[i][1], 0.55], [BASS[i], 0.6]],
+    [[SUBJECT[i], 0.6], [CHORD[i][0], 0.4]],
+  ]),
+  // 8 · 收束：只留低音与最后的和弦
+  buildSection((i) => [
+    [[BASS[i], 0.9]],
+    [],
+    [[CHORD[i][0], 0.36], [CHORD[i][1], 0.32]],
+    [],
+    i === 7 ? [[0, 0.85], [2, 0.6], [4, 0.55]] : [[BASS[i], 0.5]],
+    [],
+  ]),
+];
+
+/* ── 《落泪》：F#m 调（与 D 大调同调号），Bm–F#m–D–Bm，136 BPM ── */
+const SONG_CHORDS = ['Bm', 'F#m', 'D', 'Bm'] as const;
+const SONG_BASS = [5, 2, 7, 5];
+const SONG_CHORD: [number, number][] = [
+  [7, 2], [4, 6], [2, 4], [7, 2],
+];
+/** 主歌动机：B–C#–D–C#–B–A–F#（第一句“我真的特别爱你”的走向） */
+const SONG_MEL = [5, 6, 7, 6, 5, 4, 2, 4];
+
+function buildSongSection(variant: number): Hit[][] {
   const out: Hit[][] = [];
-  blocks.forEach((b) => {
-    out.push([[b.bass, 0.92]]);
-    out.push([[b.mel[0], 0.78], [b.chord[0], 0.42]]);
-    out.push([]);
-    out.push([[b.mel[1] ?? b.chord[0], 0.7], [b.chord[1], 0.4]]);
-    out.push([[b.bass, 0.5]]);
-    out.push([[b.mel[2] ?? b.chord[1], 0.74], [b.mel[3] ?? b.chord[0], 0.62]]);
-  });
+  for (let rep = 0; rep < 2; rep += 1) {
+    SONG_CHORDS.forEach((_, i) => {
+      const b = SONG_BASS[i];
+      const c = SONG_CHORD[i];
+      const m = variant === 0 ? SONG_MEL[i] : SONG_MEL[(i + 4) % 8];
+      out.push([[b, 0.95]]);
+      out.push([[m, 0.7], [c[0], 0.4]]);
+      out.push([]);
+      out.push([[b, 0.45], [c[1], 0.4]]);
+      out.push([[m, 0.66]]);
+      out.push([[c[0], 0.45], [b, 0.42]]);
+    });
+  }
   return out;
 }
 
@@ -151,34 +220,28 @@ const PENTA: readonly (readonly Hit[])[] = [
   [[5, 0.56]],
 ];
 
-const CANON_PATTERN = buildCanon();
-const SONG_PATTERN = buildSong();
+const CANON_CHORD_MARKS = CANON_CHORDS.map((name, i) => ({ at: i * 6, name }));
+const SONG_CHORD_MARKS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ at: i * 6, name: SONG_CHORDS[i % 4] }));
 
 export const SC_TUNES: ScTune[] = [
   {
     id: 'canon',
     label: '卡农',
-    note: 'D 大调 · 8 个和弦 × 两轮，约 26 秒',
-    steps: CANON_PATTERN.length,
-    pattern: CANON_PATTERN,
-    chords: CANON_PATTERN.map((_, i) => ({ at: i * 6, name: CANON_CHORDS[i % 8] })),
+    note: 'D 大调 · 八段层层加声部，约 1 分 45 秒',
+    steps: 48,
+    sections: SECTIONS,
+    chords: CANON_CHORD_MARKS,
   },
   {
     id: 'song',
-    label: '特别爱你',
-    note: '《我真的特别爱你》主旋律动机 · 移调到 D 大调',
-    steps: SONG_PATTERN.length,
-    pattern: SONG_PATTERN,
-    chords: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ at: i * 6, name: ['D', 'A', 'Bm', 'G'][i % 4] })),
+    label: '落泪',
+    note: '《落泪》动机 · F#m · Bm–F#m–D–Bm · 四段',
+    steps: 48,
+    sections: [buildSongSection(0), buildSongSection(1), buildSongSection(0), buildSongSection(1)],
+    chords: SONG_CHORD_MARKS,
   },
-  { id: 'penta', label: '分解', note: '同一套音上的分解和弦', steps: PENTA.length, pattern: PENTA },
+  { id: 'penta', label: '分解', note: '同一套音上的分解和弦', steps: PENTA.length, sections: [PENTA], chords: [] },
 ];
-
-const PATTERNS: Record<ScTuneId, readonly (readonly Hit[])[]> = {
-  canon: CANON_PATTERN,
-  song: SONG_PATTERN,
-  penta: PENTA,
-};
 
 const tuneById = (id: ScTuneId) => SC_TUNES.find((t) => t.id === id) ?? SC_TUNES[0];
 
@@ -241,6 +304,7 @@ class ScSynth {
   private timer = 0;
   private nextTime = 0;
   private nextStep = 0;
+  private nextSection = 0;
   private queue: { step: number; time: number }[] = [];
   private head: { step: number; time: number } | null = null;
   private voices = new Set<Voice>();
@@ -344,6 +408,11 @@ class ScSynth {
   setTune(t: ScTuneId) {
     this.tune = t;
     this.nextStep = 0;
+    this.nextSection = 0;
+  }
+
+  section() {
+    return this.nextSection;
   }
 
   setReverb(on: boolean) {
@@ -555,12 +624,15 @@ class ScSynth {
     let guard = 0;
     while (this.nextTime < horizon && guard < 64) {
       guard += 1;
+      const tune = tuneById(this.tune);
       const step = this.nextStep;
-      for (const [row, vel] of PATTERNS[this.tune][step]) this.trigger(row, this.nextTime, vel);
+      const section = tune.sections[this.nextSection] ?? [];
+      for (const [row, vel] of section[step] ?? []) this.trigger(row, this.nextTime, vel);
       this.queue.push({ step, time: this.nextTime });
       if (this.queue.length > 96) this.queue.shift();
       this.nextTime += this.stepDur;
-      this.nextStep = (step + 1) % PATTERNS[this.tune].length;
+      this.nextStep = (step + 1) % tune.steps;
+      if (this.nextStep === 0) this.nextSection = (this.nextSection + 1) % tune.sections.length;
     }
   };
 
@@ -571,6 +643,7 @@ class ScSynth {
     this.queue = [];
     this.head = null;
     this.nextStep = 0;
+    this.nextSection = 0;
     this.nextTime = Math.max(ctx.currentTime + 0.06, this.nextTime);
     window.clearInterval(this.timer);
     this.timer = window.setInterval(this.tick, 25);
@@ -877,6 +950,11 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
       /* —— 时钟：靠 AudioContext.currentTime 推进 —— */
       if (engine) {
         const c = engine.isRunning() ? engine.clock() : null;
+        const secNow = engine.section();
+        if (secNow !== sectionRef.current) {
+          sectionRef.current = secNow;
+          setSection(secNow);
+        }
         if (c) {
           if (c.step !== lastStep) {
             lastStep = c.step;
@@ -884,7 +962,8 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
               if (!el) return;
               el.classList.toggle('is-on', i === c.step);
             });
-            for (const [row] of PATTERNS[tune][c.step]) flash(row);
+            const sec = tuneById(tune).sections[engine.section()] ?? [];
+            for (const [row] of sec[c.step] ?? []) flash(row);
             setText(hudRef.current.step.current, String(c.step + 1).padStart(2, '0'));
           }
           const head = headRef.current;
@@ -1023,6 +1102,8 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
   const gutter = 44;
   const gridW = Math.max(0, roll.w - gutter);
   const tuneDef = tuneById(tune);
+  const [section, setSection] = useState(0);
+  const sectionRef = useRef(0);
   const steps = tuneDef.steps;
   const stepW = gridW / steps;
   const ruler = 15;
@@ -1070,7 +1151,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
                 {String(i + 1).padStart(2, '0')}
               </text>
             ) : null}
-            {PATTERNS[tune][i].map(([row, vel], k) => {
+            {(tuneDef.sections[section]?.[i] ?? []).map(([row, vel], k) => {
               const y = ruler + (NOTES.length - 1 - row) * rowH;
               return (
                 <rect
@@ -1131,7 +1212,7 @@ export function ScStage({ apiRef, hud, playing, tune, onStart }: Props) {
         <div className="sc-roll__bar-head">
           <span className="sc-roll__k">STEP SEQUENCER</span>
           <span className="sc-roll__m">
-            {steps} 步 · D 大调 · 每步 <b>1/8</b>
+            第 {section + 1}/{tuneDef.sections.length} 段 · {steps} 步 · 每步 <b>1/8</b>
           </span>
         </div>
         <div className="sc-roll__body" ref={rollRef}>
