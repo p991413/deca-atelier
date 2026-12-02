@@ -105,8 +105,15 @@
   border-bottom: 1px solid var(--line);
   transition: background 640ms var(--ease-out);
 }
+.pal-tabs__row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
 .pal-tabs__inner {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 0.25rem;
   overflow-x: auto;
   scrollbar-width: none;
@@ -538,6 +545,7 @@
   color: var(--p-text3);
 }
 .pal-live {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;

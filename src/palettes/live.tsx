@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /* ─────────────────────────────────────────────────────────────
    「实时数据」总线
@@ -123,6 +123,28 @@ export function useCounter(target: number, ms = 760): number {
 
 export function fmt(n: number, digits = 0): string {
   return n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/* ── 全局实时数据开关 ──
+   只有一个状态，存在模块里：切到别的配色页、甚至离开再回来，都保持原样。 */
+let liveMode = false;
+const liveSubs = new Set<() => void>();
+
+export function setLiveMode(next: boolean) {
+  if (next === liveMode) return;
+  liveMode = next;
+  liveSubs.forEach((fn) => fn());
+}
+
+export function useLiveMode() {
+  return useSyncExternalStore(
+    (cb) => {
+      liveSubs.add(cb);
+      return () => liveSubs.delete(cb);
+    },
+    () => liveMode,
+    () => false,
+  );
 }
 
 export function LiveToggle({ live, onToggle }: { live: boolean; onToggle: () => void }) {

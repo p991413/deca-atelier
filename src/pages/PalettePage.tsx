@@ -5,7 +5,7 @@ import { SpecSheet } from '../palettes/SpecSheet';
 import { screens } from '../palettes/screens';
 import type { Navigate } from '../hooks/useRoute';
 import { usePaletteTheme } from '../hooks/usePaletteTheme';
-import { LiveProvider, LiveToggle } from '../palettes/live';
+import { LiveProvider, LiveToggle, setLiveMode, useLiveMode } from '../palettes/live';
 
 export function PalettePage({ path, navigate }: { path: string; navigate: Navigate }) {
   const raw = Number(path.split('/')[2]);
@@ -13,7 +13,7 @@ export function PalettePage({ path, navigate }: { path: string; navigate: Naviga
 
   usePaletteTheme(p);
 
-  const [live, setLive] = useState(false);
+  const live = useLiveMode();
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLButtonElement>(null);
 
@@ -59,22 +59,25 @@ export function PalettePage({ path, navigate }: { path: string; navigate: Naviga
       </div>
 
       <div className="pal-tabs">
-        <div className="wrap pal-tabs__inner" role="tablist" aria-label="十套配色" ref={stripRef}>
-          {palettes.map((x) => (
-            <button
-              key={x.id}
-              ref={x.id === p.id ? activeTabRef : undefined}
-              role="tab"
-              className="pal-tab"
-              data-active={x.id === p.id}
-              aria-selected={x.id === p.id}
-              onClick={() => navigate(`/palette/${x.id}`)}
-            >
-              <span className="pal-tab__no">{String(x.id).padStart(2, '0')}</span>
-              <span className="pal-tab__dot" style={{ background: x.accent }} />
-              {x.domain}
-            </button>
-          ))}
+        <div className="wrap pal-tabs__row">
+          <div className="pal-tabs__inner" role="tablist" aria-label="十套配色" ref={stripRef}>
+            {palettes.map((x) => (
+              <button
+                key={x.id}
+                ref={x.id === p.id ? activeTabRef : undefined}
+                role="tab"
+                className="pal-tab"
+                data-active={x.id === p.id}
+                aria-selected={x.id === p.id}
+                onClick={() => navigate(`/palette/${x.id}`)}
+              >
+                <span className="pal-tab__no">{String(x.id).padStart(2, '0')}</span>
+                <span className="pal-tab__dot" style={{ background: x.accent }} />
+                {x.domain}
+              </button>
+            ))}
+          </div>
+          <LiveToggle live={live} onToggle={() => setLiveMode(!live)} />
         </div>
       </div>
 
@@ -86,7 +89,6 @@ export function PalettePage({ path, navigate }: { path: string; navigate: Naviga
               <span className="pal-stage__meta">
                 {p.mode === 'dark' ? 'DARK' : 'LIGHT'} · {p.display.toUpperCase()} TYPE
               </span>
-              <LiveToggle live={live} onToggle={() => setLive((v) => !v)} />
             </span>
           </div>
 
@@ -116,7 +118,7 @@ export function PalettePage({ path, navigate }: { path: string; navigate: Naviga
 
         <div className="pal-caption">
           <p>
-            右上角「实时数据」打开后，屏幕里的数值、图表与列表每 1.5 秒推送一次（外加 0.6 秒一次的高频闪烁与扫描）；关闭即回到静止的设计稿。下方是同色系的系统说明：色板角色、排版节奏、五套图标语言、组件状态与三个参考案例。
+            顶部「实时数据」打开后（只有这一个开关，切换配色也保持状态），屏幕里的数值、图表与列表每 1.5 秒推送一次（外加 0.6 秒一次的高频闪烁与扫描）；关闭即回到静止的设计稿。下方是同色系的系统说明：色板角色、排版节奏、五套图标语言、组件状态与三个参考案例。
           </p>
           <div className="pal-jumps">
             <a href="#pal-roles">色板角色</a>
