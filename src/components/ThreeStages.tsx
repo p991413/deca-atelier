@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /* ─────────────────────────────────────────────────────────────
-   三个补充舞台：粒子潮汐 / 棱镜隧道 / 点云塑形
+   三个补充舞台：粒子潮汐 / 旋度流丝 / 点云塑形
    都只看自己那一块视口，滚出屏幕就停渲染。
    ───────────────────────────────────────────────────────────── */
 
@@ -203,120 +207,376 @@ export function WaveStage({ speed, amp }: { speed: number; amp: number }) {
   return <div ref={host} className="th-canvas" />;
 }
 
-/* ── 2. 时光隧道：圆柱体内的光斑向纵深流动 ───────────────── */
+/* ── 2. 旋度流丝：三维矢量场光丝 + 泛光后处理 ───────────────── */
 
-const TUNNEL_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vPos;
+function evalFlowField(
+  x: number,
+  y: number,
+  z: number,
+  t: number,
+  mode: 0 | 1 | 2,
+  out: [number, number, number],
+) {
+  if (mode === 0) {
+    // 3D Beltrami / ABC 旋度流 + 球域软束缚
+    const k = 1.25;
+    const ph = t * 0.28;
+    const ph2 = t * 0.19;
+    let vx = 0.85 * Math.sin(k * z + ph) + 0.65 * Math.cos(k * y + ph2) + 0.34 * Math.sin(2.05 * y - ph);
+    let vy = 0.85 * Math.sin(k * x + ph) + 0.65 * Math.cos(k * z + ph2) + 0.34 * Math.sin(2.05 * z + ph);
+    let vz = 0.85 * Math.sin(k * y + ph) + 0.65 * Math.cos(k * x + ph2) + 0.34 * Math.sin(2.05 * x - ph);
+    vx += -z * 0.24;
+    vz += x * 0.24;
+    const r = Math.hypot(x, y, z);
+    if (r > 1.72) {
+      const pull = (r - 1.72) * 1.15 / r;
+      vx -= x * pull;
+      vy -= y * pull;
+      vz -= z * pull;
+    }
+    out[0] = vx;
+    out[1] = vy;
+    out[2] = vz;
+    return;
+  }
+
+  if (mode === 1) {
+    // Aizawa 奇异吸引子（三维环面苹果结）
+    const ax = x / 1.45;
+    const ay = z / 1.45;
+    const az = y / 1.45 + 0.72;
+    const a = 0.95, b = 0.7, c = 0.6, d = 3.5, e = 0.25, f = 0.1;
+    let vx = ((az - b) * ax - d * ay) * 0.48;
+    let vz = (d * ax + (az - b) * ay) * 0.48;
+    let vy = (c + a * az - (az * az * az) / 3 - (ax * ax + ay * ay) * (1 + e * az) + f * az * ax * ax * ax) * 0.48;
+    const r = Math.hypot(x, y, z);
+    if (r > 2.8) {
+      const pull = (r - 2.8) * 1.4 / r;
+      vx -= x * pull;
+      vy -= y * pull;
+      vz -= z * pull;
+    }
+    out[0] = vx;
+    out[1] = vy;
+    out[2] = vz;
+    return;
+  }
+
+  // 磁偶极环面螺旋涡旋
+  const R0 = 1.42;
+  const r0 = 0.62;
+  const rXZ = Math.max(0.16, Math.hypot(x, z));
+  const nx = x / rXZ;
+  const nz = z / rXZ;
+  const dr = rXZ - R0;
+  const tubeR = Math.max(0.12, Math.hypot(dr, y));
+  const wave = 1 + 0.28 * Math.sin(Math.atan2(z, x) * 3 - t * 0.9);
+  const tor = 1.18 * wave;
+  const pol = 1.38;
+  const pull = -(tubeR - r0) * 1.25 / tubeR;
+
+  out[0] = -nz * tor + nx * (-y / tubeR) * pol + dr * nx * pull;
+  out[1] = (dr / tubeR) * pol + y * pull;
+  out[2] = nx * tor + nz * (-y / tubeR) * pol + dr * nz * pull;
+}
+
+const HEAD_VERT = /* glsl */ `
+  attribute vec3 aColor;
+  varying vec3 vColor;
   void main() {
-    vUv = uv;
-    vPos = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = 18.0 / max(-mv.z, 1.0);
   }
 `;
 
-const TUNNEL_FRAG = /* glsl */ `
+const HEAD_FRAG = /* glsl */ `
   precision highp float;
-  uniform float uTime;
-  uniform float uSpeed;
-  uniform float uDir;       // +1 迎面来，-1 往远处去
-  uniform vec2 uPointer;
-  uniform vec2 uRes;
-  varying vec2 vUv;
-  varying vec3 vPos;
-
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
+  varying vec3 vColor;
   void main() {
-    float aspect = uRes.x / max(uRes.y, 1.0);
-    // 圆周方向 56 格，纵向 30 段；pointer 的横向位置让整条隧道轻微扭转
-    float u = vUv.x * 56.0 + uPointer.x * 0.9;
-    float v = vUv.y * 30.0 - uTime * uSpeed * 7.0 * uDir;
-
-    vec2 cell = vec2(fract(u), fract(v));
-    vec2 id = floor(vec2(u, v));
-    float rnd = hash(id);
-
-    // 每格里一颗光斑，大小随机；沿纵向拉长一点，像在流
-    vec2 d = cell - 0.5;
-    d.y *= 0.55;
-    float spot = smoothstep(0.34, 0.02, length(d)) * step(0.35, rnd);
-
-    // 亮度随距离衰减（远端收进黑里）
-    float depth = vUv.y;
-    float fade = smoothstep(0.0, 0.18, depth) * (1.0 - smoothstep(0.62, 1.0, depth));
-
-    // 隧道的肋：每隔一段一圈细环 + 纵向导轨，给圆柱真实的结构感
-    float rib = smoothstep(0.972, 1.0, abs(sin(vUv.y * 64.0))) * 0.22;
-    float rail = smoothstep(0.988, 1.0, abs(sin(vUv.x * 6.2831853 * 6.0))) * 0.16;
-    // 近处边缘压暗，让内壁有弧度
-    float vign = smoothstep(1.0, 0.35, length(gl_FragCoord.xy / uRes - 0.5) * 1.35);
-
-    vec3 cold = vec3(0.42, 0.80, 1.0);
-    vec3 warm = vec3(1.0, 0.82, 0.62);
-    vec3 tint = mix(cold, warm, rnd * 0.55);
-
-    vec3 col = tint * spot * 1.5 + vec3(0.55, 0.80, 1.0) * (rib + rail);
-    col += vec3(0.05, 0.15, 0.26) * (0.35 + 0.65 * (1.0 - depth));  // 内壁底色
-    col *= fade * (0.35 + 0.65 * vign);
-
-    // 中心一点远光
-    vec2 c = gl_FragCoord.xy / uRes - 0.5;
-    col += vec3(0.62, 0.86, 1.0) * exp(-dot(c * vec2(aspect, 1.0), c * vec2(aspect, 1.0)) * 42.0) * 0.42;
-
-    gl_FragColor = vec4(col, 1.0);
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    float core = smoothstep(0.5, 0.0, d);
+    gl_FragColor = vec4(vColor * (0.9 + core * 0.8), core * core);
   }
 `;
 
-export function TunnelStage({ speed }: { speed: number }) {
-  const params = useRef({ speed });
-  params.current = { speed };
+export function FlowStage({ speed, mode }: { speed: number; mode: 0 | 1 | 2 }) {
+  const params = useRef({ speed, mode });
+  params.current = { speed, mode };
 
   const host = useStage((el) => {
-    const renderer = baseRenderer(el, 1.4);
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(el.clientWidth, el.clientHeight);
+    renderer.setClearColor(0x000000, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
+    el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(58, el.clientWidth / el.clientHeight, 0.1, 200);
-    camera.position.set(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(42, el.clientWidth / el.clientHeight, 0.1, 100);
+    camera.position.set(0, 0.4, 5.4);
+    camera.lookAt(0, 0, 0);
 
-    const uniforms = {
-      uTime: { value: 0 },
-      uSpeed: { value: 1 },
-      uDir: { value: 1 },
-      uPointer: { value: new THREE.Vector2(0, 0) },
-      uRes: { value: new THREE.Vector2(el.clientWidth, el.clientHeight) },
+    const group = new THREE.Group();
+    scene.add(group);
+
+    const TRAILS = 220;
+    const LEN = 48; // 每条轨迹的节点数
+    const SEGS = LEN - 1;
+
+    // 每条丝线的历史点缓冲: TRAILS * LEN * 3，以及生命周期 age / life
+    const history = new Float32Array(TRAILS * LEN * 3);
+    const ages = new Float32Array(TRAILS);
+    const lives = new Float32Array(TRAILS);
+    const vel: [number, number, number] = [0, 0, 0];
+
+    const spawnTrail = (i: number, staggeredAge: boolean) => {
+      const u = Math.random();
+      const v = Math.random();
+      const th = u * Math.PI * 2;
+      const ph = Math.acos(2 * v - 1);
+      const r = 0.55 + Math.random() * 1.45;
+      const sx = r * Math.sin(ph) * Math.cos(th);
+      const sy = r * Math.cos(ph);
+      const sz = r * Math.sin(ph) * Math.sin(th);
+      const base = i * LEN * 3;
+      for (let s = 0; s < LEN; s++) {
+        const idx = base + s * 3;
+        history[idx] = sx;
+        history[idx + 1] = sy;
+        history[idx + 2] = sz;
+      }
+      lives[i] = 2.6 + Math.random() * 2.2;
+      ages[i] = staggeredAge ? Math.random() * lives[i] : 0;
     };
 
-    const geo = new THREE.CylinderGeometry(2.3, 2.3, 70, 64, 1, true);
-    geo.rotateX(Math.PI / 2); // 轴沿 z；uv.y 沿长度
-    const mat = new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: TUNNEL_VERT,
-      fragmentShader: TUNNEL_FRAG,
-      side: THREE.BackSide,
+    const stepTrail = (i: number, simT: number, adv: number) => {
+      const base = i * LEN * 3;
+      for (let s = 0; s < SEGS; s++) {
+        const dst = base + s * 3;
+        const src = dst + 3;
+        history[dst] = history[src];
+        history[dst + 1] = history[src + 1];
+        history[dst + 2] = history[src + 2];
+      }
+      const head = base + SEGS * 3;
+      let hx = history[head];
+      let hy = history[head + 1];
+      let hz = history[head + 2];
+      evalFlowField(hx, hy, hz, simT, params.current.mode, vel);
+      hx += vel[0] * adv;
+      hy += vel[1] * adv;
+      hz += vel[2] * adv;
+      if (!Number.isFinite(hx + hy + hz) || Math.hypot(hx, hy, hz) > 4.2) {
+        spawnTrail(i, false);
+      } else {
+        history[head] = hx;
+        history[head + 1] = hy;
+        history[head + 2] = hz;
+      }
+    };
+
+    for (let i = 0; i < TRAILS; i++) spawnTrail(i, true);
+
+    // 预热 56 步，首帧即呈现舒展均匀的立体流丝
+    for (let step = 0; step < 56; step++) {
+      const simT = step * 0.015;
+      for (let i = 0; i < TRAILS; i++) stepTrail(i, simT, 0.016);
+    }
+
+    const linePos = new Float32Array(TRAILS * SEGS * 2 * 3);
+    const lineCol = new Float32Array(TRAILS * SEGS * 2 * 3);
+    const baseLineCol = new Float32Array(TRAILS * SEGS * 2 * 3);
+    const headPos = new Float32Array(TRAILS * 3);
+    const headCol = new Float32Array(TRAILS * 3);
+    const baseHeadCol = new Float32Array(TRAILS * 3);
+
+    const deepCool = new THREE.Color('#061d33');
+    const midCool = new THREE.Color('#66ccff');
+    const deepWarm = new THREE.Color('#381a0c');
+    const midWarm = new THREE.Color('#ffd2a8');
+    const white = new THREE.Color('#ffffff');
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < TRAILS; i++) {
+      const isWarm = i % 5 === 0;
+      const deep = isWarm ? deepWarm : deepCool;
+      const mid = isWarm ? midWarm : midCool;
+
+      for (let s = 0; s < SEGS; s++) {
+        const u0 = s / SEGS;
+        const u1 = (s + 1) / SEGS;
+        const o = (i * SEGS + s) * 6;
+
+        for (let k = 0; k < 2; k++) {
+          const u = k === 0 ? u0 : u1;
+          const fade = Math.pow(u, 1.65);
+          if (u < 0.76) {
+            tmp.copy(deep).lerp(mid, u / 0.76);
+          } else {
+            tmp.copy(mid).lerp(white, (u - 0.76) / 0.24);
+          }
+          baseLineCol[o + k * 3] = tmp.r * fade;
+          baseLineCol[o + k * 3 + 1] = tmp.g * fade;
+          baseLineCol[o + k * 3 + 2] = tmp.b * fade;
+        }
+      }
+
+      baseHeadCol[i * 3] = isWarm ? 1.0 : 0.85;
+      baseHeadCol[i * 3 + 1] = isWarm ? 0.9 : 0.96;
+      baseHeadCol[i * 3 + 2] = isWarm ? 0.78 : 1.0;
+    }
+
+    const syncGeometry = () => {
+      for (let i = 0; i < TRAILS; i++) {
+        const lifeT = ages[i] / lives[i];
+        // 出生淡入、临近重生淡出，避免突兀闪现或汇成亮斑
+        const env = Math.min(1, lifeT * 4.2) * Math.min(1, (1 - lifeT) * 3.2);
+        const base = i * LEN * 3;
+        for (let s = 0; s < SEGS; s++) {
+          const h0 = base + s * 3;
+          const h1 = h0 + 3;
+          const o = (i * SEGS + s) * 6;
+          linePos[o] = history[h0];
+          linePos[o + 1] = history[h0 + 1];
+          linePos[o + 2] = history[h0 + 2];
+          linePos[o + 3] = history[h1];
+          linePos[o + 4] = history[h1 + 1];
+          linePos[o + 5] = history[h1 + 2];
+
+          for (let c = 0; c < 6; c++) lineCol[o + c] = baseLineCol[o + c] * env;
+        }
+        const head = base + SEGS * 3;
+        headPos[i * 3] = history[head];
+        headPos[i * 3 + 1] = history[head + 1];
+        headPos[i * 3 + 2] = history[head + 2];
+        headCol[i * 3] = baseHeadCol[i * 3] * env;
+        headCol[i * 3 + 1] = baseHeadCol[i * 3 + 1] * env;
+        headCol[i * 3 + 2] = baseHeadCol[i * 3 + 2] * env;
+      }
+    };
+    syncGeometry();
+
+    const lineGeo = new THREE.BufferGeometry();
+    const linePosAttr = new THREE.BufferAttribute(linePos, 3);
+    linePosAttr.setUsage(THREE.DynamicDrawUsage);
+    const lineColAttr = new THREE.BufferAttribute(lineCol, 3);
+    lineColAttr.setUsage(THREE.DynamicDrawUsage);
+    lineGeo.setAttribute('position', linePosAttr);
+    lineGeo.setAttribute('color', lineColAttr);
+
+    const lineMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    const tunnel = new THREE.Mesh(geo, mat);
-    tunnel.position.z = -33; // 从相机身后一点点开始，一直伸到 -68
-    scene.add(tunnel);
+    const lines = new THREE.LineSegments(lineGeo, lineMat);
+    group.add(lines);
 
-    // 指针：横向扭转 + 纵向决定流向
-    const ptr = new THREE.Vector2(0, 0);
-    const target = new THREE.Vector2(0, 0);
-    let dirSmooth = 1;
-    const onMove = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      target.set(
-        Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2)),
-        Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2)),
-      );
+    const headGeo = new THREE.BufferGeometry();
+    const headPosAttr = new THREE.BufferAttribute(headPos, 3);
+    headPosAttr.setUsage(THREE.DynamicDrawUsage);
+    const headColAttr = new THREE.BufferAttribute(headCol, 3);
+    headColAttr.setUsage(THREE.DynamicDrawUsage);
+    headGeo.setAttribute('position', headPosAttr);
+    headGeo.setAttribute('aColor', headColAttr);
+
+    const headMat = new THREE.ShaderMaterial({
+      vertexShader: HEAD_VERT,
+      fragmentShader: HEAD_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const heads = new THREE.Points(headGeo, headMat);
+    group.add(heads);
+
+    // 远景微尘
+    const DUST = 420;
+    const dustArr = new Float32Array(DUST * 3);
+    for (let i = 0; i < DUST; i++) {
+      const r = 2.2 + Math.random() * 2.8;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      dustArr[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      dustArr[i * 3 + 1] = r * Math.cos(ph) * 0.78;
+      dustArr[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustArr, 3));
+    const dustMat = new THREE.PointsMaterial({
+      color: '#9fd8ff',
+      size: 0.018,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const dust = new THREE.Points(dustGeo, dustMat);
+    scene.add(dust);
+
+    const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    composer.setSize(el.clientWidth, el.clientHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(el.clientWidth, el.clientHeight),
+      0.72,
+      0.56,
+      0.22,
+    );
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+
+    let dragging = false;
+    let moved = false;
+    let lastX = 0;
+    let lastY = 0;
+    let yaw = 0.25;
+    let pitch = 0.14;
+    let yawVel = 0;
+    let pulse = 0;
+
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      moved = false;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      yawVel = 0;
+      el.style.cursor = 'grabbing';
     };
+    const onUp = () => {
+      if (dragging && !moved) pulse = 1;
+      dragging = false;
+      el.style.cursor = 'grab';
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      yaw += dx * 0.007;
+      yawVel = dx * 0.002;
+      pitch = Math.max(-0.85, Math.min(0.85, pitch + dy * 0.005));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    };
+
+    el.style.cursor = 'grab';
+    el.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
     window.addEventListener('pointermove', onMove, { passive: true });
 
     let raf = 0;
     let visible = true;
     const clock = new THREE.Clock();
+    let simTime = 1.04;
+    let speedSmooth = 1;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
     io.observe(el);
 
@@ -324,31 +584,48 @@ export function TunnelStage({ speed }: { speed: number }) {
       raf = requestAnimationFrame(render);
       if (!visible) return;
 
-      const t = clock.getElapsedTime();
-      ptr.lerp(target, 0.05);
+      const rawDt = Math.min(0.04, clock.getDelta());
+      speedSmooth += (params.current.speed - speedSmooth) * 0.08;
+      pulse *= 0.94;
 
-      // 纵向位置决定流向：上 → 迎面来，下 → 往远处去
-      const wantDir = -ptr.y >= 0 ? 1 : -1;
-      dirSmooth += (wantDir - dirSmooth) * 0.06;
+      const stepDt = rawDt * (1.25 * speedSmooth + pulse * 1.4);
+      simTime += stepDt;
+      const adv = Math.min(0.022, stepDt * 0.72);
 
-      uniforms.uTime.value = t;
-      uniforms.uSpeed.value += (params.current.speed - uniforms.uSpeed.value) * 0.08;
-      uniforms.uDir.value = dirSmooth;
-      uniforms.uPointer.value.copy(ptr);
+      for (let i = 0; i < TRAILS; i++) {
+        ages[i] += rawDt * (0.7 + speedSmooth * 0.45);
+        if (ages[i] >= lives[i]) {
+          spawnTrail(i, false);
+        } else {
+          stepTrail(i, simTime, adv);
+          stepTrail(i, simTime + stepDt * 0.5, adv);
+        }
+      }
 
-      // 不旋转：只让光斑随指针轻微横移，避免眩晕
-      tunnel.rotation.z = 0;
-      camera.rotation.y = 0;
-      camera.rotation.x = 0;
+      syncGeometry();
+      linePosAttr.needsUpdate = true;
+      lineColAttr.needsUpdate = true;
+      headPosAttr.needsUpdate = true;
+      headColAttr.needsUpdate = true;
 
-      renderer.render(scene, camera);
+      if (!dragging) {
+        yaw += yawVel + rawDt * 0.14;
+        yawVel *= 0.94;
+      }
+      group.rotation.y = yaw;
+      group.rotation.x = pitch;
+      dust.rotation.y = -simTime * 0.03;
+      bloom.strength = 0.72 + pulse * 1.05;
+
+      composer.render();
     };
     render();
 
     const ro = new ResizeObserver(() => {
       if (!el.clientWidth) return;
       renderer.setSize(el.clientWidth, el.clientHeight);
-      uniforms.uRes.value.set(el.clientWidth, el.clientHeight);
+      composer.setSize(el.clientWidth, el.clientHeight);
+      bloom.setSize(el.clientWidth, el.clientHeight);
       camera.aspect = el.clientWidth / el.clientHeight;
       camera.updateProjectionMatrix();
     });
@@ -358,9 +635,16 @@ export function TunnelStage({ speed }: { speed: number }) {
       cancelAnimationFrame(raf);
       io.disconnect();
       ro.disconnect();
+      el.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointermove', onMove);
-      geo.dispose();
-      mat.dispose();
+      lineGeo.dispose();
+      lineMat.dispose();
+      headGeo.dispose();
+      headMat.dispose();
+      dustGeo.dispose();
+      dustMat.dispose();
+      composer.dispose();
       renderer.dispose();
     };
   }, []);

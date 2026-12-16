@@ -285,17 +285,17 @@ function bakeEarth(rings: Ring[]) {
   });
 
   s.save();
-  s.shadowColor = 'rgba(70,180,210,0.55)';
-  s.shadowBlur = 16;
-  s.fillStyle = '#0a1a1f';
+  s.shadowColor = 'rgba(85,205,235,0.65)';
+  s.shadowBlur = 18;
+  s.fillStyle = '#0c1f27';
   s.fill(path);
   s.restore();
 
-  s.fillStyle = '#123033';
+  s.fillStyle = '#13353a';
   s.fill(path);
 
-  s.strokeStyle = 'rgba(110,200,220,0.20)';
-  s.lineWidth = 1.6;
+  s.strokeStyle = 'rgba(130,220,245,0.34)';
+  s.lineWidth = 1.7;
   s.stroke(path);
 
   // 陆地内部一点凹凸感
@@ -382,13 +382,16 @@ const ARC_VERT = `
   attribute float aT;
   attribute float aPhase;
   attribute float aSide;
+  attribute float aWarm;
   varying float vT;
   varying float vPhase;
   varying float vSide;
+  varying float vWarm;
   void main() {
     vT = aT;
     vPhase = aPhase;
     vSide = aSide;
+    vWarm = aWarm;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -401,19 +404,26 @@ const ARC_FRAG = `
   varying float vT;
   varying float vPhase;
   varying float vSide;
+  varying float vWarm;
   void main() {
-    float head = fract(uTime * uSpeed * 0.07 + vPhase);
+    float head = fract(uTime * uSpeed * 0.08 + vPhase);
     float d1 = head - vT; if (d1 < 0.0) d1 += 1.0;
     float head2 = fract(head + 0.5);
     float d2 = head2 - vT; if (d2 < 0.0) d2 += 1.0;
-    float comet = max(exp(-d1 * 20.0), exp(-d2 * 20.0) * 0.8);
-    float tail = max(exp(-d1 * 4.0), exp(-d2 * 4.0)) * 0.30;
-    float edge = 1.0 - smoothstep(0.25, 1.0, abs(vSide));
-    float a = (0.13 + comet * 0.95 + tail) * edge * uOpacity;
-    vec3 base = vec3(0.34, 0.70, 0.88);
-    vec3 hot = vec3(0.86, 0.97, 1.0);
-    vec3 col = mix(base, hot, clamp(comet * 1.3, 0.0, 1.0));
-    gl_FragColor = vec4(col * (0.62 + comet * 1.05), a);
+    float comet = max(exp(-d1 * 22.0), exp(-d2 * 22.0) * 0.82);
+    float tail = max(exp(-d1 * 4.2), exp(-d2 * 4.2)) * 0.34;
+    float edge = 1.0 - smoothstep(0.22, 1.0, abs(vSide));
+    float a = (0.11 + comet * 1.05 + tail) * edge * uOpacity;
+
+    vec3 coolBase = vec3(0.32, 0.72, 0.94);
+    vec3 coolHot  = vec3(0.90, 0.98, 1.00);
+    vec3 warmBase = vec3(0.86, 0.62, 0.42);
+    vec3 warmHot  = vec3(1.00, 0.93, 0.82);
+
+    vec3 base = mix(coolBase, warmBase, vWarm);
+    vec3 hot  = mix(coolHot, warmHot, vWarm);
+    vec3 col  = mix(base, hot, clamp(comet * 1.35, 0.0, 1.0));
+    gl_FragColor = vec4(col * (0.68 + comet * 1.18), a);
   }
 `;
 
@@ -502,20 +512,52 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     camera.position.set(0, 0.85, 6.3);
     camera.lookAt(0, 0, 0);
 
+    let zoom = 1;
+    let targetZoom = 1;
     const fit = () => {
       const a = camera.aspect || 1;
       const halfH = Math.tan((camera.fov * Math.PI) / 360);
-      const need = (R * 1.12) / (halfH * Math.min(1, a));
-      camera.position.z = Math.max(6.3, need) * zoom;
+      const need = (R * 1.16) / (halfH * Math.min(1, a));
+      camera.position.z = Math.max(6.4, need) * zoom;
       camera.lookAt(0, 0, 0);
     };
-    let zoom = 1;
     fit();
 
     const group = new THREE.Group();
     group.rotation.z = -0.16;
     group.rotation.y = -2.32;
     scene.add(group);
+
+    // 深空微星背景
+    const STAR_N = 520;
+    const starPos = new Float32Array(STAR_N * 3);
+    const starCol = new Float32Array(STAR_N * 3);
+    for (let i = 0; i < STAR_N; i++) {
+      const sr = 14 + Math.random() * 14;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      starPos[i * 3] = sr * Math.sin(ph) * Math.cos(th);
+      starPos[i * 3 + 1] = sr * Math.cos(ph);
+      starPos[i * 3 + 2] = sr * Math.sin(ph) * Math.sin(th);
+      const warm = i % 5 === 0;
+      const b = 0.45 + Math.random() * 0.55;
+      starCol[i * 3] = (warm ? 1.0 : 0.72) * b;
+      starCol[i * 3 + 1] = (warm ? 0.88 : 0.9) * b;
+      starCol[i * 3 + 2] = (warm ? 0.74 : 1.0) * b;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+    const starMat = new THREE.PointsMaterial({
+      size: 0.065,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
 
     const rings = decodeLand(landTopo as never);
     const { surfTex, lightTex } = bakeEarth(rings);
@@ -526,17 +568,20 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         map: surfTex,
         emissiveMap: lightTex,
         emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.85,
-        roughness: 0.92,
-        metalness: 0.05,
+        emissiveIntensity: 1.22,
+        roughness: 0.88,
+        metalness: 0.08,
       }),
     );
     group.add(globe);
 
-    scene.add(new THREE.AmbientLight(0x2b4257, 1.1));
-    const sun = new THREE.DirectionalLight(0x9fd4ff, 1.5);
+    scene.add(new THREE.AmbientLight(0x324d66, 1.25));
+    const sun = new THREE.DirectionalLight(0xaad8ff, 1.75);
     sun.position.set(5, 3, 4);
     scene.add(sun);
+    const rimLight = new THREE.DirectionalLight(0x4cb8ff, 0.65);
+    rimLight.position.set(-4, -2, -3);
+    scene.add(rimLight);
 
     // 经纬网
     const gridPts: THREE.Vector3[] = [];
@@ -612,20 +657,67 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     const cityPoints = new THREE.Points(cityGeo, cityMat);
     group.add(cityPoints);
 
-    /* ── 枢纽光晕 + 涟漪（每枢纽两层，错开半个周期） ── */
+    /* ── 枢纽光晕 + 垂直光柱 + 涟漪 ── */
     const halo = haloTexture();
+    const beamPos: number[] = [];
+    const beamCol: number[] = [];
     sortedCities.filter(({ c }) => c.hub).forEach(({ c }) => {
       const n = toVec(c.lat, c.lon, 1);
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#8fdcff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 }));
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#8fdcff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.45 }));
       sprite.position.copy(n.clone().multiplyScalar(R * 1.01));
-      sprite.scale.setScalar(0.2 + c.w * 0.11);
+      sprite.scale.setScalar(0.22 + c.w * 0.12);
       group.add(sprite);
+
+      // 枢纽垂直光针
+      const p0 = n.clone().multiplyScalar(R * 1.004);
+      const p1 = n.clone().multiplyScalar(R * (1.06 + c.w * 0.055));
+      beamPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+      beamCol.push(0.95, 0.99, 1.0, 0.25, 0.65, 0.95);
     });
+    const beamGeo = new THREE.BufferGeometry();
+    beamGeo.setAttribute('position', new THREE.Float32BufferAttribute(beamPos, 3));
+    beamGeo.setAttribute('color', new THREE.Float32BufferAttribute(beamCol, 3));
+    const beamMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+    const beams = new THREE.LineSegments(beamGeo, beamMat);
+    group.add(beams);
+
+    // 环绕地球的两道精密遥测轨道环 + 卫星信标
+    const buildOrbitRing = (rad: number, segs: number, dashed: boolean) => {
+      const pts: number[] = [];
+      for (let i = 0; i < segs; i++) {
+        if (dashed && i % 2 === 1) continue;
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        pts.push(Math.cos(a0) * rad, 0, Math.sin(a0) * rad, Math.cos(a1) * rad, 0, Math.sin(a1) * rad);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      return g;
+    };
+    const orbitGeo1 = buildOrbitRing(R * 1.24, 144, true);
+    const orbitMat1 = new THREE.LineBasicMaterial({ color: '#6fc8f5', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
+    const orbit1 = new THREE.LineSegments(orbitGeo1, orbitMat1);
+    orbit1.rotation.set(0.38, 0.2, 0.22);
+    group.add(orbit1);
+
+    const orbitGeo2 = buildOrbitRing(R * 1.36, 120, false);
+    const orbitMat2 = new THREE.LineBasicMaterial({ color: '#ffd2a8', transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false });
+    const orbit2 = new THREE.LineSegments(orbitGeo2, orbitMat2);
+    orbit2.rotation.set(-0.46, 0.6, -0.18);
+    group.add(orbit2);
+
+    const satGeo = new THREE.SphereGeometry(0.022, 12, 12);
+    const satMat1 = new THREE.MeshBasicMaterial({ color: '#c8f0ff' });
+    const satMat2 = new THREE.MeshBasicMaterial({ color: '#ffe1bd' });
+    const sat1 = new THREE.Mesh(satGeo, satMat1);
+    const sat2 = new THREE.Mesh(satGeo, satMat2);
+    orbit1.add(sat1);
+    orbit2.add(sat2);
 
     const ripples = sortedCities
       .filter(({ c }) => c.hub)
       .flatMap(({ c }, k) =>
-        [0, 0.5].map((phaseOffset, j) => {
+        [0, 0.5].map((phaseOffset) => {
           const n = toVec(c.lat, c.lon, 1);
           const mesh = new THREE.Mesh(
             new THREE.RingGeometry(0.012, 0.028, 48),
@@ -643,7 +735,8 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     const aT: number[] = [];
     const aPhase: number[] = [];
     const aSide: number[] = [];
-    const WIDTH = 0.0052;
+    const aWarm: number[] = [];
+    const WIDTH = 0.0064;
     const tmpTan = new THREE.Vector3();
     const tmpSide = new THREE.Vector3();
     const va = new THREE.Vector3();
@@ -651,22 +744,24 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     const vc = new THREE.Vector3();
     const vd = new THREE.Vector3();
 
-    const pushVert = (p: THREE.Vector3, t: number, phase: number, side: number) => {
+    const pushVert = (p: THREE.Vector3, t: number, phase: number, side: number, warm: number) => {
       pos.push(p.x, p.y, p.z);
       aT.push(t);
       aPhase.push(phase);
       aSide.push(side);
+      aWarm.push(warm);
     };
 
     ARCS.forEach((arc, idx) => {
       const a = toVec(CITIES[arc.a].lat, CITIES[arc.a].lon);
       const b = toVec(CITIES[arc.b].lat, CITIES[arc.b].lon);
       const mid = a.clone().add(b).multiplyScalar(0.5);
-      const lift = 1.04 + a.distanceTo(b) * 0.13;
+      const lift = 1.04 + a.distanceTo(b) * 0.135;
       const ctrl = mid.normalize().multiplyScalar(R * lift);
       const curve = new THREE.QuadraticBezierCurve3(a, ctrl, b);
       const pts = curve.getPoints(SEG);
       const phase = hash(idx, 3);
+      const warm = CITIES[arc.a].hub && CITIES[arc.b].hub ? 1 : idx % 5 === 0 ? 1 : 0;
 
       // a thin ribbon instead of a line: webgl lines are always 1px, ribbons can glow
       for (let k = 0; k < SEG; k++) {
@@ -686,13 +781,13 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         const t0 = k / SEG;
         const t1 = (k + 1) / SEG;
 
-        pushVert(vc, t0, phase, -1);
-        pushVert(vb, t0, phase, 1);
-        pushVert(vd, t1, phase, 1);
+        pushVert(vc, t0, phase, -1, warm);
+        pushVert(vb, t0, phase, 1, warm);
+        pushVert(vd, t1, phase, 1, warm);
 
-        pushVert(vc, t0, phase, -1);
-        pushVert(vd, t1, phase, 1);
-        pushVert(p1.clone().sub(tmpSide), t1, phase, -1);
+        pushVert(vc, t0, phase, -1, warm);
+        pushVert(vd, t1, phase, 1, warm);
+        pushVert(p1.clone().sub(tmpSide), t1, phase, -1, warm);
       }
     });
 
@@ -701,6 +796,7 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     arcGeo.setAttribute('aT', new THREE.Float32BufferAttribute(aT, 1));
     arcGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(aPhase, 1));
     arcGeo.setAttribute('aSide', new THREE.Float32BufferAttribute(aSide, 1));
+    arcGeo.setAttribute('aWarm', new THREE.Float32BufferAttribute(aWarm, 1));
     const arcMat = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uSpeed: { value: 1 }, uOpacity: { value: 1 } },
       transparent: true,
@@ -826,8 +922,7 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      zoom = Math.max(0.62, Math.min(1.5, zoom + e.deltaY * 0.0006));
-      fit();
+      targetZoom = Math.max(0.62, Math.min(1.5, targetZoom + e.deltaY * 0.0006));
     };
     el.style.cursor = 'grab';
     el.addEventListener('pointerdown', onDown);
@@ -855,8 +950,18 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
         yaw += vel + 0.0009 * sp;
         vel *= 0.94;
       }
+      if (Math.abs(targetZoom - zoom) > 0.0005) {
+        zoom += (targetZoom - zoom) * 0.12;
+        fit();
+      }
       group.rotation.y = yaw;
       group.rotation.x = pitch * 0.7 + Math.sin(t * 0.18) * 0.02;
+      stars.rotation.y = -t * 0.008;
+
+      const s1 = t * 0.24 * sp;
+      const s2 = -t * 0.18 * sp + 2.1;
+      sat1.position.set(Math.cos(s1) * R * 1.24, 0, Math.sin(s1) * R * 1.24);
+      sat2.position.set(Math.cos(s2) * R * 1.36, 0, Math.sin(s2) * R * 1.36);
 
       const shownCities = Math.max(10, Math.round(10 + dens * (CITIES.length - 10)));
       cityGeo.setDrawRange(0, shownCities);
@@ -930,6 +1035,17 @@ export function GlobeStage({ density, speed }: { density: number; speed: number 
       el.removeEventListener('dblclick', onDbl);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointermove', onMove);
+      starGeo.dispose();
+      starMat.dispose();
+      beamGeo.dispose();
+      beamMat.dispose();
+      orbitGeo1.dispose();
+      orbitMat1.dispose();
+      orbitGeo2.dispose();
+      orbitMat2.dispose();
+      satGeo.dispose();
+      satMat1.dispose();
+      satMat2.dispose();
       surfTex.dispose();
       lightTex.dispose();
       globe.geometry.dispose();
