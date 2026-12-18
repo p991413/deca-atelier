@@ -1,0 +1,316 @@
+/* ─────────────  函数图谱 / MathPlot  ───────────── */
+
+.fn-readout {
+  position: absolute;
+  left: 1.2rem;
+  top: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(8, 10, 14, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-3);
+  pointer-events: none;
+  z-index: 6;
+}
+.fn-readout span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fn-readout i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.fn-readout b {
+  color: var(--text);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.fn-tip {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 1.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.36);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fn-wrap {
+  border-top: 1px solid var(--line);
+}
+
+.fn-panel {
+  padding-block: 2.2rem 2.4rem;
+}
+
+.fn-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+}
+
+.fn-panel__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+}
+.fn-panel__title h2 {
+  font-size: 1.15rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.fn-panel__title span {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-3);
+}
+
+.fn-panel__tools {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.fn-tool-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  margin-right: 0.2rem;
+}
+
+.fn-chip {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: color 160ms, border-color 160ms, background 160ms;
+}
+.fn-chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+}
+.fn-chip[data-on='true'] {
+  color: #05060a;
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.fn-add {
+  margin-left: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #05060a;
+  background: var(--text);
+  border-radius: 4px;
+  padding: 5px 11px;
+  transition: opacity 160ms;
+}
+.fn-add:hover { opacity: 0.88; }
+.fn-add:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.fn-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.fn-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  background: #050608;
+  transition: border-color 180ms;
+}
+.fn-row:focus-within {
+  border-color: var(--line-strong);
+}
+.fn-row[data-invalid='true'] {
+  border-color: rgba(255, 118, 118, 0.55);
+}
+
+.fn-eye {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  transition: opacity 160ms, transform 160ms;
+}
+.fn-eye span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.fn-eye[data-vis='false'] {
+  opacity: 0.32;
+}
+.fn-eye:hover { transform: scale(1.1); }
+
+.fn-sig {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.fn-input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.01em;
+}
+.fn-input::placeholder {
+  color: var(--text-3);
+}
+
+.fn-err {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #ff8e8e;
+  white-space: nowrap;
+}
+
+.fn-del {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--text-3);
+  font-size: 0.9rem;
+  display: grid;
+  place-items: center;
+  transition: color 160ms, background 160ms;
+}
+.fn-del:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.fn-tokens {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+.fn-tokens__k {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: var(--text-3);
+  margin-right: 0.25rem;
+}
+.fn-tok {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-2);
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  transition: color 150ms, border-color 150ms;
+}
+.fn-tok:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* ── 预设函数画廊 ── */
+.fn-gallery-sec {
+  padding-bottom: 3rem;
+  border-top: 1px solid var(--line);
+  padding-top: 2.2rem;
+}
+.fn-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.fn-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #000;
+  padding: 0.9rem;
+  gap: 0.65rem;
+  transition: background 200ms;
+}
+.fn-card:hover {
+  background: #080b10;
+}
+.fn-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.fn-card__name {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.fn-card__badge {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  color: var(--text-2);
+}
+.fn-thumb {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: #030508;
+}
+.fn-card__expr {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-3);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .fn-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .fn-tip { display: none; }
+  .fn-gallery { grid-template-columns: 1fr; }
+  .fn-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+  .fn-err { grid-column: 1 / -1; }
+}

@@ -57,6 +57,13 @@ export const modules: Module[] = [
     desc: '声音不是素材，是算出来的波形。',
     detail: 'SynthDef 语法 · 包络与滤波器 · 频谱可视化',
   },
+  {
+    path: '/math',
+    name: '函数图谱',
+    latin: 'MathPlot',
+    desc: '安全解析数学表达式，实时渲染多条 2D 曲线或 3D 曲面。',
+    detail: '零 eval 递归下降 · 多函数叠加 · 时间变量 t 动画',
+  },
 ];
 
 export const moduleByPath = (p: string) => modules.find((m) => p === m.path || p.startsWith(`${m.path}/`));

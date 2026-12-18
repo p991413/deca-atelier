@@ -11,6 +11,7 @@ const TweenPage = lazy(() => import('./pages/TweenPage').then((m) => ({ default:
 const AmmoPage = lazy(() => import('./pages/AmmoPage').then((m) => ({ default: m.AmmoPage })));
 const TslPage = lazy(() => import('./pages/TslPage').then((m) => ({ default: m.TslPage })));
 const ScPage = lazy(() => import('./pages/ScPage').then((m) => ({ default: m.ScPage })));
+const MathPage = lazy(() => import('./pages/MathPage').then((m) => ({ default: m.MathPage })));
 
 function Loading() {
   return (
@@ -42,6 +43,7 @@ export function App() {
   else if (path.startsWith('/ammo')) page = <AmmoPage />;
   else if (path.startsWith('/tsl')) page = <TslPage />;
   else if (path.startsWith('/sc')) page = <ScPage />;
+  else if (path.startsWith('/math')) page = <MathPage />;
   else page = <Home navigate={navigate} />;
 
   return (
